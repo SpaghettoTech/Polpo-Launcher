@@ -14,7 +14,9 @@
 
 [**Download the latest version**](../../releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](../../issues)
 
-<p align="center"><img src="docs/images/tour.webp" alt="Tour: typing a command opens a window, a swipe opens the side screens, and the theme changes everything"></p>
+<p align="center"><a href="docs/polpo-launcher.mp4"><img src="docs/images/tour.webp" width="320" alt="Overview: the music screen, windows opened by typing, the weather growing to full screen over sea, city, forest and mountain, and one home in many themes"></a></p>
+
+<p align="center"><sub>An animation made to show the app, not a screen recording. <a href="docs/polpo-launcher.mp4">Watch it in full quality</a>.</sub></p>
 
 ## A command line that knows your phone
 
