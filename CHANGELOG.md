@@ -1,5 +1,9 @@
 # Changelog
 
+## What's New in 1.38.2
+
+- Fixed: after touching or resizing the corner of a window, its content could go empty at the next change, for example a switch in Customisation, until the window was moved or resized again.
+
 ## What's New in 1.38.1
 
 - New page Customisation > Credits & privacy: what the app sends and to whom, and the licences of the data, libraries and fonts it uses.

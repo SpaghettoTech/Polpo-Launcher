@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-8.0%2B-0E2E38" alt="Android 8.0 or later">
-  <img src="https://img.shields.io/badge/version-1.38.1-0E2E38" alt="Version 1.38.1">
+  <img src="https://img.shields.io/badge/version-1.38.2-0E2E38" alt="Version 1.38.2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-0E2E38" alt="Licence: PolyForm Noncommercial"></a>
 </p>
 

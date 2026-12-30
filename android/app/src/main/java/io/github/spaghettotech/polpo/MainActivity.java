@@ -12218,7 +12218,12 @@ public class MainActivity extends AppCompatActivity {
             super(context);
         }
 
-        /** Before a new size of the window: may the content follow it now? */
+        /**
+         * Before a new size of the window: may the content follow it now?
+         * Only when the size really changes. A mark left here without a
+         * layout pass after it stops every later request of the content, and
+         * the next list rebuilt in the window stays empty.
+         */
         void pace() {
             removeCallbacks(rest);
             float each = heavy ? Math.max(cost, 20f) : cost;
@@ -12226,7 +12231,7 @@ public class MainActivity extends AppCompatActivity {
             if (still)
                 postDelayed(rest, 100);
             else
-                forceLayout();
+                requestLayout();
         }
 
         void settle() {
@@ -13837,13 +13842,13 @@ public class MainActivity extends AppCompatActivity {
         final boolean[] resizeLayoutPending = { false };
         final Runnable flushResizeLayout = () -> {
             resizeLayoutPending[0] = false;
-            if (shell.isResizing)
-                contentHolder.pace();
             if (panel.getLayoutParams() instanceof WindowManager.LayoutParams) {
                 WindowManager.LayoutParams wlp2 = (WindowManager.LayoutParams) panel.getLayoutParams();
                 if (wlp2.width == shell.curW && wlp2.height == shell.curH) {
                     return;
                 }
+                if (shell.isResizing)
+                    contentHolder.pace();
                 wlp2.width = shell.curW;
                 wlp2.height = shell.curH;
                 if (resizeWm[0] != null && panel.isAttachedToWindow()) {
@@ -13857,6 +13862,8 @@ public class MainActivity extends AppCompatActivity {
                 if (curLp.width == shell.curW && curLp.height == shell.curH) {
                     return;
                 }
+                if (shell.isResizing)
+                    contentHolder.pace();
                 curLp.width = shell.curW;
                 curLp.height = shell.curH;
                 panel.setLayoutParams(curLp);
