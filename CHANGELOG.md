@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in 1.38.1
+
+- New page Customisation > Credits & privacy: what the app sends and to whom, and the licences of the data, libraries and fonts it uses.
+- The map credits OSRM for the routes. Nominatim is no longer used as a second place search.
+- New default theme: dark, with a warm orange accent. It is what a first installation shows; a theme already in use does not change.
+- New signing key. Over 1.38.0 it cannot be installed as an update: type `backup`, uninstall 1.38.0, install this version and type `restore`.
+
 ## What's New in 1.38.0
 
 - New name: the app is now Polpo Launcher, for Android too. The new package name makes it a separate app: it installs next to earlier versions instead of over them.

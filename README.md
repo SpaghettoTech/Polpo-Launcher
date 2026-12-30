@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-8.0%2B-0E2E38" alt="Android 8.0 or later">
-  <img src="https://img.shields.io/badge/version-1.38.0-0E2E38" alt="Version 1.38.0">
+  <img src="https://img.shields.io/badge/version-1.38.1-0E2E38" alt="Version 1.38.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-0E2E38" alt="Licence: PolyForm Noncommercial"></a>
 </p>
 
@@ -99,12 +99,15 @@ The project has no server, account or analytics of its own. Most permissions ser
 
 Some features contact outside services:
 
-- Weather sends the position to Open-Meteo. The approximate position can come from ip-api, over an unencrypted connection.
-- The map uses OpenFreeMap, Photon, Nominatim and OSRM, which receive the places searched and the route's ends.
+- Weather sends the position, rounded to about one kilometre, to Open-Meteo, and to the phone's own geocoder (usually Google's) for the name of the place. The approximate position can come from ip-api, over an unencrypted connection.
+- The map loads its tiles from OpenFreeMap, which can tell the area being viewed. A search sends the place and your position to Photon. A route sends your position and the destination to OSRM.
+- Shortly after the app starts, it downloads the map's library from unpkg and its style from OpenFreeMap, even if you never open the map. They are then kept on the phone.
 - Ad blocking in the browser sends the names of the visited sites to AdGuard. It can be switched off.
 - Web searches go to the chosen search engine. Search suggestions, off by default, come from DuckDuckGo.
 
-The QR scanner uses Google's ML Kit, which has [its own data terms](https://developers.google.com/ml-kit/terms).
+Each service also sees your IP address, as any website does.
+
+The QR scanner uses Google's ML Kit. Pictures are read on the phone and are not sent to Google, but ML Kit sends Google data about its use and performance, under [its own terms](https://developers.google.com/ml-kit/terms).
 
 ## Repository
 

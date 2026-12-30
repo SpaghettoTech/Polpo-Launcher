@@ -659,6 +659,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int CUSTOM_TAB_BUTTONS = 7;
     private static final int CUSTOM_TAB_WINDOWS = 8;
     private static final int CUSTOM_TAB_GENERAL = 9;
+    private static final int CUSTOM_TAB_CREDITS = 10;
     // Widgets tab: inline favourite-apps picker state.
     private boolean customPanelFavAppsExpanded = false;
     private String customPanelFavAppsFilter = "";
@@ -18636,7 +18637,8 @@ public class MainActivity extends AppCompatActivity {
             { "Side screens", "Left and right screens and their styles", "sides", "HOME" },
             { "Command buttons", "Which ones are shown, shape and border", "button", "HOME" },
             { "Floating windows", "Shape, border, what happens with apps", "window", "MORE" },
-            { "Gestures, search & apps", "Swipes, web search, default apps, backup", "hand", "MORE" } };
+            { "Gestures, search & apps", "Swipes, web search, default apps, backup", "hand", "MORE" },
+            { "Credits & privacy", "What the app sends, map data, fonts, licences", "info", "MORE" } };
 
     /** Other words people look for, by page. */
     private static final String[] CUSTOM_PAGE_WORDS = {
@@ -18649,7 +18651,8 @@ public class MainActivity extends AppCompatActivity {
             "swipe pages music search calendar notes transition",
             "commands chips sidebar",
             "popup corner radius icons minimise close",
-            "swipe browser engine google file manager media player username terminal" };
+            "swipe browser engine google file manager media player username terminal",
+            "about version license openstreetmap osrm weather data internet source code" };
 
     private LinearLayout customPanelHead = null;
     private EditText customPanelSearch = null;
@@ -19123,6 +19126,9 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case CUSTOM_TAB_GENERAL:
                 addGeneralSection(content, textClr, rowHover, divColor, headerColor);
+                break;
+            case CUSTOM_TAB_CREDITS:
+                addCreditsSection(content, textClr, rowHover, divColor, headerColor);
                 break;
             default:
                 addCustomHome(content, textClr);
@@ -19679,6 +19685,62 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Gestures, search and the apps Polpo Launcher opens. */
+    /** What leaves the phone and whose work is inside. Keep in step with README and THIRD_PARTY.md. */
+    private void addCreditsSection(LinearLayout content, int textClr,
+            int rowHover, int divColor, int headerColor) {
+        addPanelSection(content, "PRIVACY", headerColor, divColor);
+        addPanelHint(content, "Polpo has no server, account or analytics of its own. These features contact"
+                + " other services, which also see your IP address:");
+        addPanelHint(content, "\u2022 Weather: your position, rounded to about one kilometre, goes to Open-Meteo and"
+                + " to the phone's own geocoder, usually Google's. ip-api can give the approximate position,"
+                + " over an unencrypted connection.");
+        addPanelHint(content, "\u2022 Map: tiles come from OpenFreeMap, which can tell the area you view. A search"
+                + " sends the place and your position to Photon; a route sends your position and the destination"
+                + " to OSRM. Shortly after the app starts, the map's library is downloaded from unpkg and its"
+                + " style from OpenFreeMap, then kept on the phone.");
+        addPanelHint(content, "\u2022 Browser: with ad blocking on, the names of the visited sites go to AdGuard."
+                + " Searches go to the engine you choose. Search suggestions, off by default, come from"
+                + " DuckDuckGo.");
+        addPanelHint(content, "\u2022 QR scanner: Google's ML Kit reads the pictures on the phone and does not send"
+                + " them, but it sends Google data about its use and performance.");
+
+        addPanelSection(content, "DATA", headerColor, divColor);
+        addCreditRow(content, "Maps, places, routes: \u00a9 OpenStreetMap", "https://www.openstreetmap.org/copyright",
+                textClr, rowHover);
+        addCreditRow(content, "Map tiles: OpenFreeMap \u00a9 OpenMapTiles", "https://openfreemap.org/",
+                textClr, rowHover);
+        addCreditRow(content, "Routes: OSRM", "https://project-osrm.org/", textClr, rowHover);
+        addCreditRow(content, "Place search: Photon by komoot", "https://photon.komoot.io/", textClr, rowHover);
+        addCreditRow(content, "Weather: Open-Meteo, CC BY 4.0", "https://open-meteo.com/", textClr, rowHover);
+        addCreditRow(content, "Approximate position: ip-api", "https://ip-api.com/", textClr, rowHover);
+
+        addPanelSection(content, "SOFTWARE AND FONTS", headerColor, divColor);
+        addCreditRow(content, "Android libraries: Apache 2.0",
+                "https://www.apache.org/licenses/LICENSE-2.0", textClr, rowHover);
+        addCreditRow(content, "MapLibre GL JS: BSD 3-Clause",
+                "https://github.com/maplibre/maplibre-gl-js/blob/v4.7.1/LICENSE.txt", textClr, rowHover);
+        addCreditRow(content, "ML Kit: Google's terms", "https://developers.google.com/ml-kit/terms",
+                textClr, rowHover);
+        addCreditRow(content, "Fonts: SIL Open Font License", "https://openfontlicense.org/", textClr, rowHover);
+        addPanelHint(content, "Libraries: AndroidX, CameraX, Material Components. Fonts: Audiowide, Chakra Petch, Iceberg, Megrim, Michroma, Nova Square, Orbitron, Oxanium,"
+                + " Rajdhani, Share Tech Mono, Turret Road, Zen Dots. Syncopate: Apache 2.0.");
+
+        addPanelSection(content, "POLPO LAUNCHER " + BuildConfig.VERSION_NAME, headerColor, divColor);
+        addCreditRow(content, "Licence: PolyForm Noncommercial 1.0.0",
+                "https://polyformproject.org/licenses/noncommercial/1.0.0", textClr, rowHover);
+        addPanelHint(content, "Copyright 2026 The Polpo Launcher authors. Tap a line to read more.");
+    }
+
+    private void addCreditRow(LinearLayout content, String label, String url, int textClr, int rowHover) {
+        addPanelRow(content, "  " + label, textClr, rowHover, () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private void addGeneralSection(LinearLayout content, int textClr,
             int rowHover, int divColor, int headerColor) {
         addPanelSection(content, "BACKUP", headerColor, divColor);
@@ -23142,7 +23204,7 @@ public class MainActivity extends AppCompatActivity {
                 "var styleUrl=isDark?'https://tiles.openfreemap.org/styles/dark':'https://tiles.openfreemap.org/styles/liberty';");
         sb.append(
                 "var map=new maplibregl.Map({container:'map',style:styleUrl,center:[startLon,startLat],zoom:hasGps?15:12,attributionControl:false});");
-        sb.append("map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');");
+        sb.append("map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:destQuery.trim()?'Routes: <a href=\"https://project-osrm.org/\">OSRM</a> <a href=\"https://www.openstreetmap.org/fixthemap\">Fix the map</a>':''}),'bottom-left');");
         sb.append("map.addControl(new maplibregl.NavigationControl({showCompass:false,showZoom:true}),'bottom-right');");
         sb.append("function isRoadLine(id,sl){if(sl!=='transportation')return false;if(id.indexOf('rail')!==-1)return false;");
         sb.append("return id.indexOf('road')!==-1||id.indexOf('highway')!==-1||id.indexOf('street')!==-1||id.indexOf('tunnel_')===0||id.indexOf('bridge_')===0;}");
@@ -23207,15 +23269,7 @@ public class MainActivity extends AppCompatActivity {
         sb.append("fetch(photonUrl)");
         sb.append(".then(function(r){return r.json();})");
         sb.append(".then(function(data){");
-        sb.append("if(!data||!data.features||data.features.length===0){");
-        // Fallback to Nominatim if Photon returns nothing
-        sb.append(
-                "return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(destQuery))");
-        sb.append(".then(function(nr){return nr.json();})");
-        sb.append(".then(function(ndata){if(!ndata||ndata.length===0)throw new Error('Not found');");
-        sb.append(
-                "return {lon:parseFloat(ndata[0].lon),lat:parseFloat(ndata[0].lat),name:ndata[0].display_name.split(',').slice(0,2).join(',')};});");
-        sb.append("}");
+        sb.append("if(!data||!data.features||data.features.length===0)throw new Error('Not found');");
         sb.append("var feat=data.features[0];var coords=feat.geometry.coordinates;var p=feat.properties||{};");
         sb.append("var pName=p.name||'';var extra=p.city||p.state||p.country||'';");
         sb.append("if(extra&&extra!==pName){pName=pName?(pName+', '+extra):extra;}");

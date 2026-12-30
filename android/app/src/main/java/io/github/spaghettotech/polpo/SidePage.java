@@ -604,6 +604,7 @@ abstract class SidePage extends FrameLayout {
             ART.put("button", "M7 8h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM9 12h6");
             ART.put("window", "M4 5h16v14H4zM4 9h16M17 7v.1");
             ART.put("hand", "M12 20V5M7 10l5-5 5 5M5 20h14");
+            ART.put("info", "M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0M12 11v5.500M12 7.800v.1");
             ART.put("wind", "M3 9h10.500a2.500 2.500 0 1 0-2.300-3.500M3 13h15a2.500 2.500 0 1 1-2.300 3.500M3 17h7");
             ART.put("heat", "M10 14V5.500a2 2 0 0 1 4 0V14a4 4 0 1 1-4 0zM12 10v7");
             ART.put("gauge", "M5.500 17.500a8 8 0 1 1 13 0M12 13.500l3.500-4");
