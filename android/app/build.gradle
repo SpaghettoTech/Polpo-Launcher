@@ -1,0 +1,84 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The release key is kept outside the project. Its details are in a properties
+// file whose path is the Gradle property "polpo.signing" (see README.md).
+// Without it the release build still works, but the APK is not signed.
+def signingPath = findProperty("polpo.signing")
+def signingFile = signingPath ? new File(signingPath.toString()) : null
+def signing = new Properties()
+if (signingFile != null) {
+    signingFile.withInputStream { signing.load(it) }
+}
+
+android {
+    namespace 'io.github.spaghettotech.polpo'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "io.github.spaghettotech.polpo"
+        minSdk 26
+        targetSdk 34
+        versionCode 88
+        versionName "1.38.0"
+    }
+
+    signingConfigs {
+        release {
+            if (signingFile != null) {
+                storeFile new File(signingFile.parentFile, signing.getProperty("storeFile"))
+                storePassword signing.getProperty("storePassword")
+                keyAlias signing.getProperty("keyAlias")
+                keyPassword signing.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingFile != null ? signingConfigs.release : null
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Phones only: no PC (x86) libraries of the scanner. Debug keeps
+            // them for the emulator.
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        viewBinding true
+    }
+
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+
+    // CameraX
+    def camerax_version = "1.3.1"
+    implementation "androidx.camera:camera-core:${camerax_version}"
+    implementation "androidx.camera:camera-camera2:${camerax_version}"
+    implementation "androidx.camera:camera-lifecycle:${camerax_version}"
+    implementation "androidx.camera:camera-view:${camerax_version}"
+
+    // ML Kit QR Code Scanner
+    implementation 'com.google.mlkit:barcode-scanning:17.2.0'
+}

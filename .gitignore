@@ -1,0 +1,24 @@
+# Signing: never publish these
+*.jks
+*.keystore
+keystore.properties
+
+# Files of the local computer
+local.properties
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Build output (attach APKs to a GitHub Release instead)
+.gradle/
+build/
+captures/
+*.apk
+*.aab
+*.log
+build_log*.txt
+
+# Working copies
+backup-*/

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keyed tag used to pin a TextView to one of the automatic text roles
+         (primary, subtext, subtext 2) when its size alone is not enough. -->
+    <item name="tag_text_role" type="id" />
+    <!-- Per-element text colour overrides selected in the Colors tab. -->
+    <item name="tag_text_element" type="id" />
+    <item name="tag_fixed_text_color" type="id" />
+    <item name="tag_text_hint_element" type="id" />
+    <!-- Terminal output owns its semantic palette and must be skipped by the
+         global text sweep so a line never changes colour mid-session. -->
+    <item name="tag_terminal_line" type="id" />
+    <!-- Terminal lines inside a floating panel resolve their neutral output
+         through the Floating Window Text target instead of the home terminal
+         output colour. -->
+    <item name="tag_terminal_floating" type="id" />
+    <!-- Text fields / rows that behave as an input bar (apps search, floating
+         terminal command line, Messages reply bar, browser URL field). -->
+    <item name="tag_input_bar" type="id" />
+    <!-- Widget cards: type index and the role of a text/button inside the
+         card, so a theme change repaints live widgets without rebuilding
+         their state (calculator, stopwatch). -->
+    <item name="tag_widget_type" type="id" />
+    <item name="tag_widget_role" type="id" />
+    <!-- Running WindowMotion animator of a floating window. -->
+    <item name="tag_window_motion" type="id" />
+    <!-- Horizontal swipes a view keeps for itself: 1 to the right, 2 to the
+         left, 3 both. The side screens leave those alone. -->
+    <item name="tag_own_swipe" type="id" />
+    <!-- Section titles of the customisation panel. -->
+    <item name="tag_panel_section" type="id" />
+</resources>

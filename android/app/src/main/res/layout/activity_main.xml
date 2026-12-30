@@ -1,0 +1,682 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:fitsSystemWindows="false"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
+
+    <!-- Wallpaper background image (behind everything) -->
+    <ImageView
+        android:id="@+id/ivWallpaper"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="centerCrop"
+        android:alpha="1.0"
+        android:visibility="gone"
+        android:fitsSystemWindows="false"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <!-- Dynamic Live Wallpapers (Weather & 3D Rotating Moon) -->
+    <io.github.spaghettotech.polpo.LauncherDynamicBackgroundView
+        android:id="@+id/dynamicWallpaperView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:fitsSystemWindows="false"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <!-- Wallpaper dimming overlay (scrim for terminal readability) -->
+    <View
+        android:id="@+id/viewWallpaperDim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#000000"
+        android:alpha="0.4"
+        android:visibility="gone"
+        android:fitsSystemWindows="false"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <!-- Custom background: 1-2 colours, gradient, grain and blur -->
+    <io.github.spaghettotech.polpo.BackgroundOverlayView
+        android:id="@+id/backgroundOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:clickable="false"
+        android:focusable="false"
+        android:fitsSystemWindows="false"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
+
+    <!-- Status bar / top info bar -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp"
+        android:gravity="center_vertical"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Parrot OS style prompt -->
+        <TextView
+            android:id="@+id/tvPromptUser"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="root@polpo"
+            android:textColor="@color/text_main"
+            android:textSize="11sp"
+            android:fontFamily="monospace"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvPromptSep"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=":"
+            android:textColor="@color/text_main"
+            android:textSize="11sp"
+            android:fontFamily="monospace" />
+
+        <TextView
+            android:id="@+id/tvPromptPath"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="~"
+            android:textColor="@color/text_main"
+            android:textSize="11sp"
+            android:fontFamily="monospace"
+            android:ellipsize="start"
+            android:singleLine="true" />
+
+        <!-- Screen time -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvScreenTimeIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="@color/text_main"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/tvScreenTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0m"
+                android:textColor="@color/text_main"
+                android:textSize="10sp"
+                android:fontFamily="monospace" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Divider line – color set at runtime -->
+    <View
+        android:id="@+id/topDivider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#33000000"
+        app:layout_constraintTop_toBottomOf="@id/topBar"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- Main Content Area -->
+    <LinearLayout
+        android:id="@+id/mainContent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/topDivider"
+        app:layout_constraintBottom_toTopOf="@id/inputBar"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <!-- Left Sidebar (Notifications + Terminal).
+             A FrameLayout, not a LinearLayout: the two panels are positioned
+             manually by the layout editor, can be resized on both axes, and
+             the leftover area stays empty. -->
+        <FrameLayout
+            android:id="@+id/leftSidebar"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <!-- Empty-column tap surface: sits behind the two panels so the
+                 free space between/around them can open the floating
+                 terminal when the typing bar is hidden. Panels stay on top
+                 and keep their own touches. -->
+            <View
+                android:id="@+id/leftSidebarTapCatcher"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@null"
+                android:clickable="true"
+                android:focusable="false"
+                android:visibility="gone" />
+
+            <!-- WebView Browser Section (Hidden by default) -->
+            <FrameLayout
+                android:id="@+id/browserSection"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <!-- Notification panel (manually positioned) -->
+            <FrameLayout
+                android:id="@+id/topSidebarArea"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="true">
+
+                <!-- QR Scanner Section (Hidden by default) -->
+                <FrameLayout
+                    android:id="@+id/scannerSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+                    
+                    <androidx.camera.view.PreviewView
+                        android:id="@+id/scannerPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        app:scaleType="fillCenter"
+                        app:implementationMode="compatible" />
+                        
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="#4D000000" />
+                        
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:text="[ scanning qr code ]"
+                        android:textColor="@color/text_main"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:alpha="0.7" />
+                </FrameLayout>
+
+                <!-- Notification Area -->
+                <LinearLayout
+                    android:id="@+id/notificationSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:background="@null"
+                    android:paddingTop="6dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:background="@null"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp">
+
+                        <TextView
+                            android:id="@+id/tvNotificationsLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Notifications"
+                            android:textColor="@color/text_main"
+                            android:textSize="10sp"
+                            android:fontFamily="monospace"
+                            android:textStyle="bold"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp" />
+
+                        <TextView
+                            android:id="@+id/btnHistory"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="⏱︎"
+                            android:textColor="@color/text_main"
+                            android:textSize="11sp"
+                            android:fontFamily="monospace"
+                            android:textStyle="bold"
+                            android:clickable="true"
+                            android:focusable="false"
+                            android:focusableInTouchMode="false"
+                            android:padding="16dp"
+                            android:layout_marginEnd="0dp"
+                            android:background="@null" />
+                    </LinearLayout>
+
+                    <ScrollView
+                        android:id="@+id/notificationScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scrollbars="none"
+                        android:fadeScrollbars="true"
+                        android:overScrollMode="never"
+                        android:fillViewport="true">
+
+                        <LinearLayout
+                            android:id="@+id/notificationContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="8dp" />
+
+                    </ScrollView>
+
+                    <!-- Media Controls Section -->
+                    <LinearLayout
+                        android:id="@+id/mediaControlSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <View
+                            android:id="@+id/mediaDivider1"
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="4dp"
+                            android:background="#33000000" />
+
+                        <LinearLayout
+                            android:id="@+id/mediaControlContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:padding="2dp" />
+
+                        <View
+                            android:id="@+id/mediaDivider2"
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginBottom="4dp"
+                            android:background="#33000000" />
+                    </LinearLayout>
+
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Main horizontal divider – color set at runtime -->
+            <View
+                android:id="@+id/mainDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#00FF88" />
+
+
+
+            <!-- Terminal activation area (manually positioned) -->
+            <LinearLayout
+                android:id="@+id/terminalSection"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <ScrollView
+                    android:id="@+id/terminalScroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:fillViewport="true"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/terminalOutput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp"
+                        android:paddingBottom="8dp" />
+
+                </ScrollView>
+
+            </LinearLayout>
+
+
+        </FrameLayout>
+
+        <!-- Vertical Divider – color set at runtime -->
+        <View
+            android:id="@+id/vertDivider"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="#33000000" />
+
+        <!-- Right Sidebar – chips / settings -->
+        <LinearLayout
+            android:id="@+id/commandBar"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minWidth="88dp"
+            android:orientation="vertical"
+            android:background="#030303">
+
+            <!-- Sidebar header: clock + settings -->
+            <LinearLayout
+                android:id="@+id/sidebarHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="#0A000000"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp">
+
+                <TextView
+                    android:id="@+id/tvSidebarDate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="01 jan"
+                    android:textColor="@color/text_main"
+                    android:textSize="8sp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="2dp" />
+
+                <TextView
+                    android:id="@+id/tvSidebarTime"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="--:--"
+                    android:textColor="@color/text_main"
+                    android:textSize="11sp"
+                    android:fontFamily="monospace"
+                    android:textStyle="bold"
+                    android:letterSpacing="0"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="10dp"
+                    android:clickable="true"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:background="@null" />
+
+                <!-- Settings gear icon (hidden per request) -->
+                <TextView
+                    android:id="@+id/btnSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="⚙"
+                    android:textColor="@color/text_main"
+                    android:textSize="13sp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="6dp"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:visibility="gone"
+                    android:background="@null" />
+
+                <!-- Sidebar divider – color set at runtime -->
+                <View
+                    android:id="@+id/sidebarDivider1"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="3dp"
+                    android:background="#33000000" />
+            </LinearLayout>
+
+            <!-- Media-in-sidebar section -->
+            <LinearLayout
+                android:id="@+id/mediaSidebarSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/mediaSidebarDivTop"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:visibility="gone"
+                    android:background="#33000000" />
+
+                <LinearLayout
+                    android:id="@+id/mediaSidebarContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="6dp"
+                    android:paddingLeft="4dp"
+                    android:paddingRight="4dp"
+                    android:background="#0A000000">
+
+                    <ImageView
+                        android:id="@+id/ivMediaSidebarArt"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginBottom="4dp"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvMediaSidebarTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="@color/text_main"
+                        android:textSize="8sp"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:padding="2dp" />
+
+                    <TextView
+                        android:id="@+id/btnMediaSidebarPlayPause"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:text="▶"
+                        android:textColor="@color/text_main"
+                        android:textSize="16sp"
+                        android:fontFamily="monospace"
+                        android:gravity="center"
+                        android:clickable="true"
+                        android:focusable="false"
+                        android:focusableInTouchMode="false"
+                        android:background="@null" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/mediaSidebarDivBot"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#33000000" />
+            </LinearLayout>
+
+            <!-- Chips scroll area (vertical sidebar mode). The height follows
+                 the button content and is capped at the free sidebar space, so
+                 the empty area below is a dead zone, not part of the buttons. -->
+            <ScrollView
+                android:id="@+id/commandBarScrollVertical"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:fillViewport="false">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:id="@+id/commandBarContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:paddingTop="18dp"
+                        android:paddingBottom="8dp" />
+
+                </FrameLayout>
+            </ScrollView>
+
+            <!-- Chips scroll area (horizontal sidebar mode) -->
+            <HorizontalScrollView
+                android:id="@+id/commandBarScrollHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:visibility="gone"
+                android:scrollbars="none"
+                android:fillViewport="false">
+
+                <io.github.spaghettotech.polpo.WrapLinearLayout
+                    android:id="@+id/commandBarContentHorizontal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp" />
+
+            </HorizontalScrollView>
+
+            <!-- Bottom decorative divider -->
+            <View
+                android:id="@+id/sidebarFinalDiv"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#33000000" />
+
+            <TextView
+                android:id="@+id/sidebarBottomDivider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="──────"
+                android:textColor="#33000000"
+                android:textSize="8sp"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp" />
+
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Home widgets layer: themed cards placed anywhere in the home content
+         area (both sides of the sidebar, wherever it was moved). Empty space
+         is touch-transparent, so the panels and the sidebar below keep
+         receiving their own gestures. -->
+    <FrameLayout
+        android:id="@+id/widgetLayer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/topDivider"
+        app:layout_constraintBottom_toTopOf="@id/inputBar"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Transparent tap-catcher overlay: visible only when input bar is hidden.
+         Sits above mainContent but below floating windows. Intercepts single/double taps. -->
+    <View
+        android:id="@+id/tapCatcherOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@null"
+        android:clickable="true"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/topDivider"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Input bar – spans full screen width across the bottom -->
+    <LinearLayout
+        android:id="@+id/inputBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:gravity="center_vertical"
+        android:background="#050505"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tvInputPrompt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="❯ "
+            android:textColor="@color/text_main"
+            android:textSize="14sp"
+            android:fontFamily="monospace"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:textColor="@color/text_main"
+            android:textColorHint="#666666"
+            android:hint="type a command or app name..."
+            android:textSize="14sp"
+            android:fontFamily="monospace"
+            android:inputType="text"
+            android:imeOptions="actionDone"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:cursorVisible="true" />
+
+        <TextView
+            android:id="@+id/btnEnter"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:text="⏎"
+            android:textColor="@color/text_main"
+            android:textSize="18sp"
+            android:gravity="center"
+            android:background="@drawable/btn_enter_bg"
+            android:fontFamily="monospace" />
+
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

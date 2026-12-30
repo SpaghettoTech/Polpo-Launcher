@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Covers /storage/emulated/0/ and all subdirectories -->
+    <external-path name="external_files" path="." />
+    <!-- Covers getExternalFilesDir() paths -->
+    <external-files-path name="external_app_files" path="." />
+    <!-- Covers getFilesDir() internal storage -->
+    <files-path name="internal_files" path="." />
+    <!-- Covers getExternalStoragePublicDirectory() paths -->
+    <external-path name="external_downloads" path="Download/" />
+</paths>

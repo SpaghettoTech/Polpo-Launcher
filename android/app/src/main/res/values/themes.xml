@@ -1,0 +1,128 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Polpo" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowAnimationStyle">@style/PolpoNoAnimation</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColor">#E8E8E8</item>
+        <item name="android:fontFamily">monospace</item>
+        <!-- The launcher never shows scrollbars: they clash with rounded
+             floating windows and the terminal aesthetic. -->
+        <item name="android:scrollbars">none</item>
+        <item name="android:scrollbarSize">0dp</item>
+        <item name="android:fadeScrollbars">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
+        <item name="android:windowSoftInputMode">adjustResize|stateAlwaysHidden</item>
+    </style>
+
+    <style name="LauncherFontMonospace">
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="LauncherFontSansSerif">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="LauncherFontSansSerifLight">
+        <item name="android:fontFamily">sans-serif-light</item>
+    </style>
+    <style name="LauncherFontSansSerifMedium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="LauncherFontSansSerifCondensed">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+    <style name="LauncherFontSansSerifBlack">
+        <item name="android:fontFamily">sans-serif-black</item>
+    </style>
+    <style name="LauncherFontSerif">
+        <item name="android:fontFamily">serif</item>
+    </style>
+    <style name="LauncherFontSerifMonospace">
+        <item name="android:fontFamily">serif-monospace</item>
+    </style>
+    <style name="LauncherFontCasual">
+        <item name="android:fontFamily">casual</item>
+    </style>
+    <style name="LauncherFontCursive">
+        <item name="android:fontFamily">cursive</item>
+    </style>
+
+    <!-- Bundled cyberpunk / techno families. -->
+    <style name="LauncherFontOrbitron">
+        <item name="android:fontFamily">@font/orbitron</item>
+    </style>
+    <style name="LauncherFontAudiowide">
+        <item name="android:fontFamily">@font/audiowide</item>
+    </style>
+    <style name="LauncherFontMichroma">
+        <item name="android:fontFamily">@font/michroma</item>
+    </style>
+    <style name="LauncherFontOxanium">
+        <item name="android:fontFamily">@font/oxanium</item>
+    </style>
+    <style name="LauncherFontRajdhani">
+        <item name="android:fontFamily">@font/rajdhani</item>
+    </style>
+    <style name="LauncherFontShareTechMono">
+        <item name="android:fontFamily">@font/sharetechmono</item>
+    </style>
+    <style name="LauncherFontSyncopate">
+        <item name="android:fontFamily">@font/syncopate</item>
+    </style>
+    <style name="LauncherFontTurretRoad">
+        <item name="android:fontFamily">@font/turretroad</item>
+    </style>
+    <style name="LauncherFontNovaSquare">
+        <item name="android:fontFamily">@font/novasquare</item>
+    </style>
+    <style name="LauncherFontIceberg">
+        <item name="android:fontFamily">@font/iceberg</item>
+    </style>
+    <style name="LauncherFontMegrim">
+        <item name="android:fontFamily">@font/megrim</item>
+    </style>
+    <style name="LauncherFontZenDots">
+        <item name="android:fontFamily">@font/zendots</item>
+    </style>
+    <style name="LauncherFontChakraPetch">
+        <item name="android:fontFamily">@font/chakrapetch</item>
+    </style>
+
+    <style name="PolpoNoAnimation">
+        <item name="android:activityOpenEnterAnimation">@null</item>
+        <item name="android:activityOpenExitAnimation">@null</item>
+        <item name="android:activityCloseEnterAnimation">@null</item>
+        <item name="android:activityCloseExitAnimation">@null</item>
+        <item name="android:taskOpenEnterAnimation">@null</item>
+        <item name="android:taskOpenExitAnimation">@null</item>
+        <item name="android:taskCloseEnterAnimation">@null</item>
+        <item name="android:taskCloseExitAnimation">@null</item>
+        <item name="android:taskToFrontEnterAnimation">@null</item>
+        <item name="android:taskToFrontExitAnimation">@null</item>
+        <item name="android:taskToBackEnterAnimation">@null</item>
+        <item name="android:taskToBackExitAnimation">@null</item>
+        <item name="android:wallpaperOpenEnterAnimation">@null</item>
+        <item name="android:wallpaperOpenExitAnimation">@null</item>
+        <item name="android:wallpaperCloseEnterAnimation">@null</item>
+        <item name="android:wallpaperCloseExitAnimation">@null</item>
+        <item name="android:wallpaperIntraOpenEnterAnimation">@null</item>
+        <item name="android:wallpaperIntraOpenExitAnimation">@null</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@null</item>
+        <item name="android:wallpaperIntraCloseExitAnimation">@null</item>
+    </style>
+    <style name="LauncherFontLcdPocket">
+        <item name="android:fontFamily">@font/lcd_pocket</item>
+    </style>
+    <style name="LauncherFontLcdChrono">
+        <item name="android:fontFamily">@font/lcd_chrono</item>
+    </style>
+    <style name="LauncherFontRetroMall">
+        <item name="android:fontFamily">@font/retro_mall</item>
+    </style>
+    <style name="LauncherFontLcdBacklit">
+        <item name="android:fontFamily">@font/lcd_backlit</item>
+    </style>
+</resources>

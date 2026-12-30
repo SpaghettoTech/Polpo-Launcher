@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Polpo Launcher</string>
+    <string name="perm_usage_title">Usage Access Required</string>
+    <string name="perm_usage_msg">Polpo Launcher needs Usage Access to show your screen time. Please enable it in the next screen.</string>
+    <string name="perm_notification_title">Notification Access Required</string>
+    <string name="perm_notification_msg">Polpo Launcher needs Notification Access to display your notifications in the terminal. Please enable it in the next screen.</string>
+    <string name="floating_overlay_a11y_description">Keeps Polpo Launcher floating windows fully solid and detects the keyboard boundary so floating windows never cover it when they are shown over other apps. It does not read or store screen content.</string>
+    <string name="floating_overlay_a11y_title">Solid windows over apps</string>
+    <string name="floating_overlay_a11y_message" formatted="false">Android limits non-touchable overlay windows to 80% opacity, so floating windows look washed out or see-through over other apps.\n\nEnable the Polpo Launcher accessibility service to keep floating windows fully solid and above the keyboard over other apps. It only reads the keyboard position: it does not read or store screen content and does not control other apps.</string>
+    <string name="floating_overlay_a11y_enable">Enable now</string>
+    <string name="floating_overlay_a11y_later">Not now</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="welcome">Welcome to Polpo Launcher. Type \'help\' for a list of commands.</string>
+    <string name="help_text">Available commands:\n  apps              — list all installed apps\n  remove &lt;app&gt;      — uninstall an app\n  call &lt;contact&gt;   — call a contact or number\n  notifications     — show unread notifications\n  &lt;app name&gt;        — launch the app\n  &lt;query&gt;           — search on browser</string>
+</resources>

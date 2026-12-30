@@ -1,0 +1,125 @@
+<p align="center">
+  <img src="docs/images/hero.png" alt="Polpo Launcher: a home screen, floating windows over another, and the cassette music player">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-0E2E38" alt="Android 8.0 or later">
+  <img src="https://img.shields.io/badge/version-1.38.0-0E2E38" alt="Version 1.38.0">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-0E2E38" alt="Licence: PolyForm Noncommercial"></a>
+</p>
+
+# Polpo Launcher
+
+**Type a command or the name of an app, and it opens.** Polpo is a home screen for Android phones built around a terminal, with widgets, floating windows and side screens that all follow one theme.
+
+[**Download the latest version**](../../releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](../../issues)
+
+<p align="center"><img src="docs/images/tour.webp" alt="Tour: typing a command opens a window, a swipe opens the side screens, and the theme changes everything"></p>
+
+## A command line that knows your phone
+
+An app's name opens it. A command does the rest, and anything else can be searched on the web.
+
+| Type | What happens |
+| --- | --- |
+| `notes`, `calendar`, `weather` | opens it in a floating window |
+| `apps` | lists the apps |
+| `map <place>` | opens the map |
+| `remove <app>` | uninstalls the app |
+| `custom` | opens the settings |
+| `backup`, `restore` | saves all your settings to a file, and brings them back |
+
+## Floating windows
+
+Move them, resize them, keep several open. Minimise one and it waits on the edge of the screen, over any app you are using.
+
+<p align="center"><img src="docs/images/windows.webp" alt="Floating windows: calendar and notes together, the app list, and notes over a photo"></p>
+
+## A screen on each side
+
+Swipe left or right from the home. Choose what each side shows: music, notifications, web search, weather, calendar or notes. Each has four styles.
+
+<p align="center"><img src="docs/images/side-screens.webp" alt="Side screens: turntable music player, weekly calendar, weather, notes and notifications"></p>
+
+## One theme, everywhere
+
+Widgets, windows, icons and side screens follow the same colours, with frosted glass if you like it. Pick a ready-made theme, build your own from five colours, or let the app make one from your wallpaper.
+
+<p align="center"><img src="docs/images/colours.webp" alt="The same home in five colour themes"></p>
+
+Paper, Mall 92, Cyberpunk, Comic and Pocket 89 go further, and redraw every widget, window and icon.
+
+<p align="center"><img src="docs/images/themes.webp" alt="The same home in five special themes: Paper, Mall 92, Cyberpunk, Comic and Pocket 89"></p>
+
+## Weather you can look at
+
+The sea, a city, a mountain or a forest, under the sky outside your window. Rain, snow, fog, wind and the phase of the moon follow the real weather.
+
+<p align="center"><img src="docs/images/weather.webp" alt="Four weather landscapes: sunny sea, stormy city, snowy mountain, foggy forest"></p>
+
+## Install
+
+1. Download the APK from the [latest release](../../releases/latest) on your phone and open it. Android may ask you to allow installs from your browser.
+2. Open Polpo Launcher and type `default` to make it your home screen.
+3. Type `help` to see the permissions. Each one serves a feature, so you can grant only those you need.
+
+The interface is in English. Release APKs are for ARM phones.
+
+## Build from source
+
+You need JDK 17 and the Android SDK (platform 34). Set the SDK path in `android/local.properties` (`sdk.dir=...`) or in `ANDROID_HOME`.
+
+```
+cd android
+./gradlew assembleDebug
+```
+
+On Windows use `gradlew.bat`. The debug app installs next to the release one, as `io.github.spaghettotech.polpo.debug`.
+
+`assembleRelease` makes an unsigned APK unless you give it a key. To sign with your own, write a properties file outside the project:
+
+```
+storeFile=release.keystore
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+`storeFile` is relative to that file. Then add its path to `gradle.properties` in your user's `.gradle` folder:
+
+```
+polpo.signing=/path/to/keystore.properties
+```
+
+Never commit the key or its passwords.
+
+## Permissions and privacy
+
+The project has no server, account or analytics of its own. Most permissions serve one feature each and are asked for optional functions: notifications, contacts and calls, calendar, usage time, location, camera for QR codes, files, accessibility for solid windows over other apps, device administrator for locking the screen.
+
+Some features contact outside services:
+
+- Weather sends the position to Open-Meteo. The approximate position can come from ip-api, over an unencrypted connection.
+- The map uses OpenFreeMap, Photon, Nominatim and OSRM, which receive the places searched and the route's ends.
+- Ad blocking in the browser sends the names of the visited sites to AdGuard. It can be switched off.
+- Web searches go to the chosen search engine. Search suggestions, off by default, come from DuckDuckGo.
+
+The QR scanner uses Google's ML Kit, which has [its own data terms](https://developers.google.com/ml-kit/terms).
+
+## Repository
+
+- `android`: the app.
+- `design`, `scratch`: scripts that generate artwork, fonts and presets.
+- `docs`: the pictures on this page. The names, events and messages in them are made up, and the wallpapers are not part of the app.
+
+## About
+
+This app is developed through vibe coding: the code is written with AI. Expect rough edges, and please report the ones you find.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): you may use, change and share this project for any noncommercial purpose. Selling it or using it commercially needs the authors' permission.
+
+Required Notice: Copyright 2026 The Polpo Launcher authors
+
+Fonts, libraries and online services keep their own terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
