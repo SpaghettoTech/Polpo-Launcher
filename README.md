@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="Polpo Launcher: a home screen, floating windows over another, and a music player with a vinyl record">
+  <img src="docs/images/hero.png" alt="Polpo Launcher: a home screen, floating windows over another, and a music player with the album covers in a row">
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@ An app's name opens it. A command does the rest, and anything else can be search
 
 Move them, resize them, keep several open. Minimise one and it waits on the edge of the screen, over any app you are using.
 
-<p align="center"><img src="docs/images/windows.webp" alt="Floating windows: calendar and notes together, the app list, and notes over a photo"></p>
+<p align="center"><img src="docs/images/windows.webp" alt="Floating windows: calendar and notes together, the app list, and the settings"></p>
 
 ## A screen on each side
 
@@ -47,7 +47,7 @@ Swipe left or right from the home. Choose what each side shows: music, notificat
 
 On a tablet, a foldable or a phone turned on its side, the home lays itself out again: hour and apps at the left, widgets on one even grid. Change it by hand and that shape of screen keeps its own arrangement.
 
-<p align="center"><img src="docs/images/tablet.webp" alt="The home on a tablet: clock, calendar, weather, calculator, notes and a beach landscape on an even grid"></p>
+<p align="center"><img src="docs/images/tablet.webp" alt="The home on a tablet: clock, calendar, apps, a beach landscape, weather, notifications and notes on an even grid"></p>
 
 ## One theme, everywhere
 
@@ -61,9 +61,9 @@ Paper, Mall 92, Cyberpunk, Comic and Pocket 89 go further, and redraw every widg
 
 ## Weather you can look at
 
-The sea, a city, a mountain or a forest, under the sky outside your window. Rain, snow, fog, wind and the phase of the moon follow the real weather.
+Eleven animated landscapes, from a city to an arctic bay, under the sky outside your window. Rain, snow, fog, wind and the phase of the moon follow the real weather. The Vibes widget lets you choose the place, the weather, the hour, the colours and what shines in the sky.
 
-<p align="center"><img src="docs/images/weather.webp" alt="Four weather landscapes: sunny sea, stormy city, snowy mountain, foggy forest"></p>
+<p align="center"><img src="docs/images/weather.webp" alt="Eight landscapes: beach at sunset with a campfire, city in the rain, arctic bay under the aurora, desert under a ringed planet, Japan at dawn, mountain in the snow, volcano at night, lake with a rainbow"></p>
 
 ## Install
 
