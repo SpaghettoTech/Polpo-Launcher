@@ -86,75 +86,141 @@ final class SideLookView extends View {
         c.restore();
     }
 
+    /** Peaks and water between two heights, going out into the background. */
+    private void land(float x, float y, float w, float h) {
+        c.save();
+        c.clipRect(x, y, x + w, y + h);
+        p.setColor(mix(bg, text, 0.30f));
+        c.drawRect(x, y, x + w, y + h, p);
+        p.setColor(mix(bg, accent, 0.45f));
+        c.drawCircle(x + w * 0.76f, y + h * 0.34f, w * 0.09f, p);
+        float low = y + h * 0.66f;
+        for (int i = 0; i < 2; i++) {
+            p.setColor(mix(bg, text, i == 0 ? 0.52f : 0.70f));
+            path.rewind();
+            path.moveTo(x, low);
+            path.lineTo(x + w * (i == 0 ? 0.36f : 0.14f), y + h * (i == 0 ? 0.26f : 0.50f));
+            path.lineTo(x + w * (i == 0 ? 0.62f : 0.42f), low);
+            path.lineTo(x + w * (i == 0 ? 0.78f : 0.70f), y + h * 0.52f);
+            path.lineTo(x + w, low);
+            path.close();
+            c.drawPath(path, p);
+        }
+        p.setColor(mix(bg, text, 0.42f));
+        c.drawRect(x, low, x + w, y + h, p);
+        c.restore();
+    }
+
+    private void fade(float x, float y, float w, float h) {
+        p.setShader(new android.graphics.LinearGradient(0, y, 0, y + h, SidePage.alpha(bg, 0), bg,
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(x, y, x + w, y + h, p);
+        p.setShader(null);
+    }
+
+    private void planned(float x, float y, float w, int color) {
+        box(x, y, 1.6f, 9, 0.8f, color);
+        bar(x + 5, y + 1, w * 0.42f, 3, text);
+        bar(x + 5, y + 6, w * 0.26f, 2.2f, sub);
+        bar(x + w - 11, y + 3, 11, 2.4f, sub);
+    }
+
     private void calendar() {
         if (style == SideStyles.MONTH) {
-            head(3, false);
-            box(7, 37, 86, 80, 6, card);
+            land(0, 0, 100, 112);
+            fade(0, 50, 100, 62.5f);
+            bar(8, 14, 40, 7, text);
+            box(5, 42, 90, 78, 8, mix(bg, text, 0.12f));
             for (int w = 0; w < 5; w++)
                 for (int i = 0; i < 7; i++) {
-                    float x = 14 + i * 12f, y = 47 + w * 14.5f;
-                    boolean now = w == 3 && i == 2;
+                    float x = 14 + i * 12f, y = 53 + w * 14f;
+                    boolean now = w == 3 && i == 3;
                     if (now)
-                        box(x - 4.5f, y - 4.5f, 9, 9, 3, accent);
+                        box(x - 4.5f, y - 4.5f, 9, 9, 4.5f, accent);
                     bar(x - 2, y - 1.3f, 4, 2.6f, now ? bg : w == 0 && i < 2 ? faint : text);
-                    if ((w * 7 + i) % 5 == 3)
-                        bar(x - 2, y + 5.5f, 4, 1.5f, accent);
                 }
-            entry(127, accent);
-            entry(147, sub);
-            entry(167, accent);
+            for (int i = 0; i < 4; i++)
+                planned(8, 132 + i * 17, 84, i == 1 ? accent : sub);
             return;
         }
         if (style == SideStyles.DAYS) {
-            head(3, false);
-            float y = 37;
+            bar(8, 14, 44, 7, text);
+            for (int i = 0; i < 2; i++) {
+                land(i == 0 ? -8 : 78, 50, 30, 78);
+                fade(i == 0 ? -8 : 78, 80, 30, 48);
+            }
+            path.rewind();
+            float r = 8 * round;
+            path.addRoundRect(20, 40, 80, 140, r, r, Path.Direction.CW);
+            c.save();
+            c.clipPath(path);
+            land(20, 40, 60, 74);
+            fade(20, 74, 60, 34);
+            p.setColor(bg);
+            c.drawRect(20, 108, 80, 140, p);
+            digits("31", 25, 45, 17, 0xFFFFFFFF);
+            for (int i = 0; i < 3; i++) {
+                bar(26, 106 + i * 10, 24, 2.8f, text);
+                bar(64, 106 + i * 10, 10, 2.4f, sub);
+            }
+            c.restore();
             for (int i = 0; i < 7; i++) {
-                float h = i == 2 ? 36 : 17.5f;
-                box(7, y, 86, h, 5, i == 2 ? mix(card, accent, 0.2f) : card);
-                bar(12, y + (i == 2 ? 11 : 5), i == 2 ? 11 : 7, i == 2 ? 7 : 4, i < 2 ? sub : text);
-                bar(12, y + (i == 2 ? 22 : 11.5f), 7, 2, sub);
-                for (int k = 0; k < (i == 2 ? 3 : i == 4 ? 0 : 1); k++)
-                    box(28, y + 4 + k * 10, 60, i == 2 ? 8 : 9.5f, 3, mix(card, k % 2 == 0 ? accent : text, 0.34f));
-                if (i == 4)
-                    bar(30, y + 7.5f, 12, 2.4f, faint);
-                y += h + 3;
+                if (i == 3)
+                    box(45, 162, 10, 16, 5, accent);
+                bar(12.5f + i * 12, 169, 5, 3, i == 3 ? bg : text);
             }
             return;
         }
         if (style == SideStyles.YEAR) {
-            head(3, false);
-            for (int m = 0; m < 12; m++) {
-                float x = 7 + m % 3 * 29.5f, y = 37 + m / 3 * 32;
-                box(x, y, 27, 29, 5, m == 11 ? mix(card, accent, 0.2f) : card);
-                bar(x + 4, y + 4, 9, 2.6f, text);
-                for (int i = 0; i < 35; i++) {
-                    int n = (i * 7 + m * 5 + i * i) % 11;
-                    box(x + 4 + i % 7 * 2.8f, y + 10 + i / 7 * 3.2f, 2.1f, 2.4f, 0.8f, n > 8 ? accent
-                            : n > 5 ? mix(bg, accent, 0.5f) : faint);
-                }
+            bar(8, 14, 30, 5, text);
+            bar(8, 23, 22, 2.6f, sub);
+            digits("31", 10, 42, 62, 0);
+            for (int i = 0; i < 3; i++)
+                planned(8, 122 + i * 17, 84, i == 1 ? accent : sub);
+            for (int i = 0; i < 28; i++) {
+                float n = Math.max(0, 1 - Math.abs(i - 21) / 4f), h = 4 + 9 * n * n;
+                box(8 + i * 3, 188 - h, 1, h, 0.5f, i == 21 ? accent : n > 0 ? sub : faint);
             }
-            entry(170, accent);
             return;
         }
-        head(2, false);
-        box(7, 37, 86, 21, 5, card);
+        land(0, 0, 100, 206);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, 120, SidePage.alpha(bg, 0xD0), SidePage.alpha(bg, 0x20),
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, 100, 206, p);
+        p.setShader(null);
+        bar(8, 14, 38, 7, text);
         for (int i = 0; i < 7; i++) {
-            float x = 14 + i * 12f;
-            if (i == 2)
-                box(x - 5, 39, 10, 17, 3, text);
-            bar(x - 2.5f, 46, 5, 3, i == 2 ? bg : text);
+            if (i == 3)
+                box(45, 30, 10, 16, 5, accent);
+            bar(12.5f + i * 12, 37, 5, 3, i == 3 ? bg : text);
         }
-        for (int i = 0; i < 8; i++) {
-            bar(8, 67 + i * 17f, 8, 2, faint);
-            bar(21, 67.5f + i * 17f, 72, 0.8f, faint);
+        bar(17, 56, 1.4f, 138, text);
+        float[] at = { 58, 108, 158 }, high = { 16, 16, 30 };
+        for (int i = 0; i < 3; i++) {
+            box(24, at[i], 69, high[i], 5, mix(bg, text, 0.12f));
+            bar(29, at[i] + 4, 30, 3, text);
+            bar(29, at[i] + 9.5f, 18, 2.4f, sub);
         }
-        box(23, 73, 70, 15, 4, mix(card, accent, 0.35f));
-        box(23, 103, 34, 28, 4, mix(card, sub, 0.4f));
-        box(59, 111, 34, 15, 4, mix(card, accent, 0.2f));
-        bar(28, 78, 26, 3, text);
-        bar(28, 108, 20, 3, text);
-        bar(64, 116, 18, 3, text);
-        bar(21, 151, 72, 1.6f, accent);
+        p.setColor(accent);
+        c.drawCircle(17.7f, 92, 3.6f, p);
+    }
+
+    /** A number; without a colour it is a window on the landscape. */
+    private void digits(String s, float x, float y, float high, int color) {
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextSize(high * 1.4f);
+        p.setTextAlign(Paint.Align.LEFT);
+        if (color != 0) {
+            p.setColor(color);
+            c.drawText(s, x, y + high, p);
+            return;
+        }
+        path.rewind();
+        p.getTextPath(s, 0, s.length(), x, y + high, path);
+        c.save();
+        c.clipPath(new Path(path));
+        land(0, y - 4, 100, high + 8);
+        c.restore();
     }
 
     private void icon(float x, float y, float s, int i) {

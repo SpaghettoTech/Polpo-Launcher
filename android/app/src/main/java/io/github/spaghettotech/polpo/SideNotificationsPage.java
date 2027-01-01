@@ -94,7 +94,10 @@ final class SideNotificationsPage extends SidePage {
         list = column();
         list.setClipChildren(false);
         scroll.addView(list, new LayoutParams(MATCH, WRAP));
-        all.addView(scroll, lp(MATCH, 0, 1f, 0, 0, 0, 0));
+        if (flat())
+            all = pair(all, scroll, large() ? 0.27f : 0.31f);
+        else
+            all.addView(scroll, lp(MATCH, 0, 1f, 0, 0, 0, 0));
         addView(all, new LayoutParams(MATCH, MATCH));
     }
 
@@ -158,7 +161,7 @@ final class SideNotificationsPage extends SidePage {
         List<NotificationInfo> all = history ? host.history() : live;
         List<NotificationInfo> items = new ArrayList<>();
         int messages = 0, clearable = 0;
-        Set<String> present = new HashSet<>(), apps = new HashSet<>();
+        Set<String> present = new HashSet<>(), apps = new java.util.LinkedHashSet<>();
         if (all != null)
             for (NotificationInfo n : all) {
                 present.add(n.sbnKey);
@@ -168,7 +171,7 @@ final class SideNotificationsPage extends SidePage {
                 if (blank)
                     continue;
                 items.add(n);
-                apps.add(n.appPackage);
+                apps.add(nameOf(n));
                 if (message(n))
                     messages++;
                 if (!n.isOngoing)
@@ -185,11 +188,10 @@ final class SideNotificationsPage extends SidePage {
 
         boolean off = live == null && !history;
         int total = items.size();
-        String now = total == 0 ? "Notifications" : total + (style == SideStyles.DECK ? " waiting" : " new");
-        headTitle.setText(history ? "History" : style == SideStyles.GROUPS ? "Notifications"
-                : style == SideStyles.TIMELINE ? "Today so far" : now);
-        String sources = total + " from " + apps.size() + (apps.size() == 1 ? " app" : " apps");
-        headNote.setText(off ? "No access yet" : history ? total + " saved" : total == 0 ? "Nothing new"
+        headTitle.setText(history ? "History" : style == SideStyles.TIMELINE ? "Today so far" : "Notifications");
+        // Who wrote, not how many.
+        String sources = String.join(", ", apps);
+        headNote.setText(off ? "No access yet" : history ? "What you dismissed" : total == 0 ? "Nothing new"
                 : style == SideStyles.GROUPS ? sources
                         : style == SideStyles.DECK ? "Newest in front"
                                 : style == SideStyles.TIMELINE
@@ -204,7 +206,7 @@ final class SideNotificationsPage extends SidePage {
         boolean sort = messages > 0 && messages < total || filter != ALL;
         filters.setVisibility(sort ? VISIBLE : GONE);
         if (sort)
-            filters.addView(segments(new String[] { "All", "Messages " + messages, "Other " + (total - messages) },
+            filters.addView(segments(new String[] { "All", "Messages", "Other" },
                     filter, f -> {
                         filter = f;
                         shown = null;
@@ -251,9 +253,11 @@ final class SideNotificationsPage extends SidePage {
                 mosaic(groups);
                 break;
             default:
-                for (Map.Entry<String, List<NotificationInfo>> e : groups.entrySet())
-                    list.addView(group(e.getKey(), e.getValue()), lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
+                groups(groups);
         }
+        // On a wide screen the first card begins as high as the title.
+        if (flat() && list.getChildCount() > 0)
+            ((LinearLayout.LayoutParams) list.getChildAt(0).getLayoutParams()).topMargin = 0;
     }
 
     private void again() {
@@ -318,17 +322,37 @@ final class SideNotificationsPage extends SidePage {
 
     // ── Groups ──────────────────────────────────────────────────────────────
 
+    private void groups(Map<String, List<NotificationInfo>> of) {
+        LinearLayout[] cols = new LinearLayout[flat() ? Math.max(1, Math.min(of.size(), columns(0.7f, 400f))) : 1];
+        if (cols.length == 1) {
+            for (Map.Entry<String, List<NotificationInfo>> e : of.entrySet())
+                list.addView(group(e.getKey(), e.getValue()), lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
+            return;
+        }
+        LinearLayout r = row();
+        r.setGravity(Gravity.TOP);
+        r.setClipChildren(false);
+        int[] tall = new int[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            (cols[i] = column()).setClipChildren(false);
+            r.addView(cols[i], lp(0, WRAP, 1f, i == 0 ? 0 : dp(12), 0, 0, 0));
+        }
+        for (Map.Entry<String, List<NotificationInfo>> e : of.entrySet()) {
+            int c = 0;
+            for (int i = 1; i < cols.length; i++)
+                if (tall[i] < tall[c])
+                    c = i;
+            cols[c].addView(group(e.getKey(), e.getValue()), lp(MATCH, WRAP, 0, 0, tall[c] == 0 ? 0 : dp(12), 0, 0));
+            tall[c] += 1 + 2 * Math.min(3, e.getValue().size());
+        }
+        list.addView(r, lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
+    }
+
     private View group(String pkg, List<NotificationInfo> of) {
         LinearLayout g = cardColumn(0, 6);
         LinearLayout h = row();
         h.addView(appIcon(pkg), lp(dp(30), dp(30), 0, 0, 0, dp(12), 0));
         h.addView(single(strong(nameOf(of.get(0)), 15f, text)), lp(0, WRAP, 1f, 0, 0, dp(8), 0));
-        TextView many = label(String.valueOf(of.size()), 13f, sub);
-        many.setGravity(Gravity.CENTER);
-        many.setBackground(fill(alpha(text, 0x1A), 8));
-        many.setMinWidth(dp(25));
-        many.setPadding(dp(8), 0, dp(8), 0);
-        h.addView(many, lp(WRAP, dp(23), 0, 0, 0, 0, 0));
         g.addView(h, lp(MATCH, dp(46), 0, dp(16), 0, dp(16), 0));
         boolean all = open.contains(pkg) || of.size() <= 3;
         for (int k = 0; k < of.size() && (all || k < 3); k++) {
@@ -337,7 +361,7 @@ final class SideNotificationsPage extends SidePage {
             g.addView(new Item(of.get(k), entry(of.get(k))), lp(MATCH, WRAP, 0, 0, 0, 0, 0));
         }
         if (!all)
-            g.addView(textButton((of.size() - 3) + " more", () -> {
+            g.addView(textButton("Show all", () -> {
                 open.add(pkg);
                 again();
             }), lp(WRAP, WRAP, 0, dp(6), 0, 0, 0));
@@ -376,7 +400,7 @@ final class SideNotificationsPage extends SidePage {
             order.add(all.get((at + i) % all.size()));
         FrameLayout pile = new FrameLayout(getContext());
         boolean writing = replyKey != null && replyKey.equals(order.get(0).sbnKey); // room for the keyboard
-        int behind = writing ? 0 : Math.min(4, order.size() - 1), step = dp(56), lap = surface.plain() ? dp(26) : 0;
+        int behind = writing ? 0 : Math.min(flat() && !large() ? 1 : 4, order.size() - 1), step = dp(56), lap = surface.plain() ? dp(26) : 0;
         for (int k = behind; k >= 1; k--) {
             final NotificationInfo n = order.get(k);
             LinearLayout c = row();
@@ -414,7 +438,7 @@ final class SideNotificationsPage extends SidePage {
         c.addView(h);
         CharSequence body = bodyOf(n);
         TextView t = bodyText(body == null ? "" : body, 19f, 12, text);
-        t.setMinHeight(dp(writing ? 0 : 130));
+        t.setMinHeight(dp(writing ? 0 : flat() && !large() ? 56 : 130));
         c.addView(t, lp(MATCH, WRAP, 0, 0, dp(18), 0, 0));
         View p = progress(n);
         if (p != null)
@@ -564,6 +588,7 @@ final class SideNotificationsPage extends SidePage {
     private void mosaic(Map<String, List<NotificationInfo>> groups) {
         LinearLayout r = null;
         boolean first = true;
+        int each = flat() && large() ? 3 : 2;
         for (Map.Entry<String, List<NotificationInfo>> e : groups.entrySet()) {
             String pkg = e.getKey();
             List<NotificationInfo> of = e.getValue();
@@ -573,21 +598,20 @@ final class SideNotificationsPage extends SidePage {
             } else if (first)
                 list.addView(tile(pkg, of, true), lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
             else {
-                boolean left = r == null;
-                if (left) {
+                if (r == null) {
                     r = row();
                     r.setGravity(Gravity.TOP);
                     r.setClipChildren(false);
                     list.addView(r, lp(MATCH, dp(164), 0, dp(18), dp(10), dp(18), 0));
                 }
-                r.addView(tile(pkg, of, false), lp(0, MATCH, 1f, left ? 0 : dp(5), 0, left ? dp(5) : 0, 0));
-                if (!left)
+                r.addView(tile(pkg, of, false), lp(0, MATCH, 1f, r.getChildCount() == 0 ? 0 : dp(10), 0, 0, 0));
+                if (r.getChildCount() == each)
                     r = null;
             }
             first = false;
         }
-        if (r != null)
-            r.addView(new View(getContext()), lp(0, MATCH, 1f, dp(5), 0, 0, 0));
+        while (r != null && r.getChildCount() < each)
+            r.addView(new View(getContext()), lp(0, MATCH, 1f, dp(10), 0, 0, 0));
     }
 
     private View tile(String pkg, List<NotificationInfo> of, boolean wide) {
@@ -597,7 +621,7 @@ final class SideNotificationsPage extends SidePage {
         LinearLayout h = row();
         h.addView(appIcon(pkg), lp(dp(34), dp(34), 0, 0, 0, dp(12), 0));
         h.addView(wide ? single(strong(nameOf(n), 15f, text)) : new View(getContext()), lp(0, WRAP, 1f, 0, 0, 0, 0));
-        h.addView(of.size() > 1 ? strong(String.valueOf(of.size()), 25f, text) : label(age(n.postTime), 13f, sub));
+        h.addView(label(age(n.postTime), 13f, sub));
         c.addView(h, lp(MATCH, dp(34), 0, 0, 0, 0, 0));
         if (!wide)
             c.addView(new View(getContext()), lp(1, 0, 1f, 0, 0, 0, 0));
@@ -614,7 +638,7 @@ final class SideNotificationsPage extends SidePage {
         if (wide)
             actions(c, n, true, 2);
         if (of.size() > 1)
-            c.addView(label((of.size() - 1) + " more, tap to see " + (of.size() == 2 ? "both" : "all"), 13f, sub),
+            c.addView(label("Tap to see all", 13f, sub),
                     lp(MATCH, WRAP, 0, 0, dp(8), 0, 0));
         c.setMinimumHeight(dp(wide ? 150 : 138));
         c.setBackground(pressable(null, 18));

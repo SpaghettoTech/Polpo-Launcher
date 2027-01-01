@@ -27,6 +27,12 @@
     <!-- Horizontal swipes a view keeps for itself: 1 to the right, 2 to the
          left, 3 both. The side screens leave those alone. -->
     <item name="tag_own_swipe" type="id" />
+    <item name="scene_previous" type="id" />
+    <item name="scene_next" type="id" />
+    <item name="scene_louder" type="id" />
+    <item name="scene_quieter" type="id" />
+    <item name="scene_end_left" type="id" />
+    <item name="scene_end_right" type="id" />
     <!-- Section titles of the customisation panel. -->
     <item name="tag_panel_section" type="id" />
 </resources>

@@ -752,12 +752,12 @@ final class SkinArt {
             screen(c, w, h);
         else if (LcdSkin.sheet(skin)) {
             // One grain, printed in the tone of the page.
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             if (skin == LcdSkin.PAPER_CREAM)
-                partPaint.setColorFilter(grain(0xFFF3E9D3, 1.1f));
-            picture(c, R.drawable.pa_bg, w, h, mini, 0.4f);
-            partPaint.setColorFilter(null);
+                p.setColorFilter(grain(0xFFF3E9D3, 1.1f));
+            picture(c, R.drawable.pa_bg, w, h, mini, 0.4f, p);
         } else
-            picture(c, R.drawable.cy_bg, w, h, mini, 0f);
+            picture(c, R.drawable.cy_bg, w, h, mini, 0f, new Paint(Paint.FILTER_BITMAP_FLAG));
         return b;
     }
 
@@ -771,13 +771,13 @@ final class SkinArt {
     }
 
     /** Picture scaled to cover; at is the strip shown on a card. */
-    private static void picture(Canvas c, int id, int w, int h, boolean mini, float at) {
+    private static void picture(Canvas c, int id, int w, int h, boolean mini, float at, Paint p) {
         android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
         o.inScaled = false;
         Bitmap b = android.graphics.BitmapFactory.decodeResource(res, id, o);
         float k = Math.max(w / (float) b.getWidth(), mini ? 0f : h / (float) b.getHeight());
         float top = mini ? -at * b.getHeight() * k : h - b.getHeight() * k, left = (w - b.getWidth() * k) / 2f;
-        c.drawBitmap(b, null, new RectF(left, top, left + b.getWidth() * k, top + b.getHeight() * k), partPaint);
+        c.drawBitmap(b, null, new RectF(left, top, left + b.getWidth() * k, top + b.getHeight() * k), p);
         b.recycle();
     }
 

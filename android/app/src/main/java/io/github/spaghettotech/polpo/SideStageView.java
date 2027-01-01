@@ -164,7 +164,8 @@ final class SideStageView extends FrameLayout {
             final Context c = getContext().getApplicationContext();
             StillBlur.run(() -> {
                 try {
-                    final android.graphics.Bitmap b = MusicDeck.plate(c, style, colors, w, true);
+                    final android.graphics.Bitmap b = style == MusicDeck.ORBIT ? MusicDeck.plate(c, colors, w, true)
+                            : MusicScene.still(c, style == MusicDeck.PANE, bg, text, colors.accent, w, h);
                     post(() -> {
                         device = b;
                         invalidate();
@@ -202,9 +203,8 @@ final class SideStageView extends FrameLayout {
                 c.restore();
                 return;
             }
-            float tall = w * MusicDeck.ratio(style);
             boolean words = style == MusicDeck.ORBIT;
-            float t = (h - tall - (words ? 90 * u : 0)) / 2;
+            float tall = w, t = words ? (h - tall - 90 * u) / 2 : 0;
             if (device != null)
                 c.drawBitmap(device, 0, t, null);
             if (!words)

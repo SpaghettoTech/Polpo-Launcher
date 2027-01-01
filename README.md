@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="Polpo Launcher: a home screen, floating windows over another, and the cassette music player">
+  <img src="docs/images/hero.png" alt="Polpo Launcher: a home screen, floating windows over another, and a music player with a vinyl record">
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-8.0%2B-0E2E38" alt="Android 8.0 or later">
-  <img src="https://img.shields.io/badge/version-1.38.2-0E2E38" alt="Version 1.38.2">
+  <img src="https://img.shields.io/badge/version-1.47.0-0E2E38" alt="Version 1.47.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-0E2E38" alt="Licence: PolyForm Noncommercial"></a>
 </p>
 
@@ -39,9 +39,15 @@ Move them, resize them, keep several open. Minimise one and it waits on the edge
 
 ## A screen on each side
 
-Swipe left or right from the home. Choose what each side shows: music, notifications, web search, weather, calendar or notes. Each has four styles.
+Swipe left or right from the home. Choose what each side shows: music, notifications, web search, weather, calendar or notes. Each has several styles, and can stand on your own wallpaper or photo, blurred, with a different one for each side.
 
-<p align="center"><img src="docs/images/side-screens.webp" alt="Side screens: turntable music player, weekly calendar, weather, notes and notifications"></p>
+<p align="center"><img src="docs/images/side-screens.webp" alt="Side screens: music player, calendar with the date, weather, notes and calendar of the month"></p>
+
+## Upright, on its side, unfolded
+
+On a tablet, a foldable or a phone turned on its side, the home lays itself out again: hour and apps at the left, widgets on one even grid. Change it by hand and that shape of screen keeps its own arrangement.
+
+<p align="center"><img src="docs/images/tablet.webp" alt="The home on a tablet: clock, calendar, weather, calculator, notes and a beach landscape on an even grid"></p>
 
 ## One theme, everywhere
 

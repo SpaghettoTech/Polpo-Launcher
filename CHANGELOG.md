@@ -1,5 +1,80 @@
 # Changelog
 
+## What's New in 1.47.0
+
+- **A background for each side.** The left and the right side screen now have their own: as it is, wallpaper or photo, each with its own blur. What you chose in 1.46.0 stays on both until you change one.
+- **Wide screens, put right:**
+  - With the command bar along the top or the bottom, a tablet has the even grid too. Widgets no longer end up on top of each other.
+  - Unfolded phones and nearly square windows have it as well.
+  - Arrangements saved on a wide screen by an older version with widgets covering each other are made again. Yours stay if nothing overlaps.
+  - A widget added while the screen is wide gets its place on the grid.
+  - With many widgets on a phone on its side, those that repeat what the home already shows there are left out, so that the others stay readable.
+  - Low widgets lose margins before content: calculator, notes, music and map.
+- **Minimised windows** wait at the edge opposite the command bar instead of covering it.
+- **QR scanner:** the picture follows the phone when it goes from one side straight to the other.
+
+## What's New in 1.46.0
+
+- **The calendar is new**, over landscapes that fade into the colours of the theme:
+  - **Month**: the month on frosted glass.
+  - **Day**: the hours along a landscape.
+  - **Week**: a card with its own landscape for each day. One swipe, one day.
+  - **Date**, in place of Year: the date itself is the window on the landscape. Swipe it, or run along the year below.
+  - The landscape and its colours can be chosen in Customisation > Side screens.
+- **A home made for wide screens.** Hour, notifications and favourite apps stand at the left, the widgets on one even grid that fills the height, with the same gap everywhere. Every widget gets the size it needs. An arrangement you made by hand stays as it is.
+- **Weather, Notes, Notifications and Search** use the whole width on a wide screen: title and controls at the left, the content at the right.
+- **Reader** shows the list of the notes beside the open one on a wide screen.
+- Side screens can stand on your own background: Customisation > Side screens > Background lets you choose your
+  wallpaper or a photo, blurred (light, medium or strong), in place of the landscapes and of the blurred album cover.
+  It applies to all of them, and the theme colour over it is as thick as the text needs.
+
+## What's New in 1.45.0
+
+- **Smoother throughout.** Animated landscapes are prepared apart from the interface, so windows, lists and swipes no longer wait for them.
+- **Movements that do not skip.** Windows and side screens start with the first picture on the display; when the phone is busy for a moment they carry on instead of jumping ahead.
+- **Customisation pages slide in and out**, and Themes opens faster.
+- **The first swipe to the Pane player** no longer hesitates, and its record turns at the full rate of the display, up to 60 pictures a second.
+- **Fixed:** the title bar of a theme card could turn into an outline.
+
+## What's New in 1.44.0
+
+- The launcher follows the screen: upright, on its side, tablet, unfolded or resized in desktop mode. The home rearranges by itself, and an arrangement you change by hand is kept for that shape of screen only.
+- The side screens have a layout of their own for a wide screen, and the floating windows stay whole when it turns.
+- On phones with a hinge down the middle, nothing on the home stands across it.
+- Mouse and keyboard: the right button is a long press, or opens Customisation on an empty place. Just start typing to write a command.
+- **Lock orientation** in Customisation > Home layout.
+- **Pane**: the record no longer stops halfway, two quick swipes are two songs, and the cover no longer turns grey for a moment while the song changes.
+
+## What's New in 1.43.0
+
+- **Shelf** and **Pane**: one swipe is one song. The covers no longer stop halfway or slide the wrong way, and swiping back works in the middle of a song too.
+- Both have the blurred cover behind them, fading into the colours of the theme where the controls are.
+- Notifications, Notes and Calendar screens: the counters are gone.
+
+## What's New in 1.42.0
+
+- Music screen **Pane**: a vinyl record with the cover as its label takes the place of the square cover. It turns while the music plays and slows to a stop on pause.
+
+## What's New in 1.41.0
+
+- Two new music screens take the place of Gravity and Day:
+  - **Shelf**: the covers stand in a row with their reflection. Leaf through them to change the song, tap the one in front to pause.
+  - **Pane**: a sheet of frosted glass over the light of the cover, with a thick bar that carries the times.
+- New landscape **Beach**, for the weather and for Vibes: a fire with sparks, waves that run up the sand, palms, and gulls in the air and on the shore.
+
+## What's New in 1.40.0
+
+- Two new music screens take the place of Cassette and Turntable:
+  - **Gravity**: the cover is dust around a black hole that swallows it while the song goes by. Turn a finger around it to move in the song, tap the hole to pause; the light along the planet is the volume.
+  - **Day**: a song is a day and the cover is its sun. Drag the sun to move in the song, tap it to pause; the tide is the volume. The songs before and after wait on the horizon.
+- **Vibes** has a sky of its own: Milky Way, aurora, meteors, rainbow or nebula; full moon, crescent, two moons, a ringed or a giant planet, an eclipse, a comet; the colours of the theme or eight others. Weather and time of day, night included, are chosen as before, on the widget or in Customisation > Widgets > Vibes.
+
+## What's New in 1.39.0
+
+- Six new weather landscapes: Desert, Hills, Lake, Volcano, Arctic and Japan. There are ten now, in a menu that opens with a tap and closes after the choice (weather screen and weather widget).
+- New widget, **Vibes**: a moving landscape with the weather and the time of day you choose. Tap it to change place, weather and light, or use Customisation > Widgets > Vibes.
+- Fixed: a double tap on the home did not always turn the screen off. The first tap opened the keyboard or the terminal under the finger, and very quick taps were lost.
+
 ## What's New in 1.38.2
 
 - Fixed: after touching or resizing the corner of a window, its content could go empty at the next change, for example a switch in Customisation, until the window was moved or resized again.

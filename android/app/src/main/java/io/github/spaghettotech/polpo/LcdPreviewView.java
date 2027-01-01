@@ -64,24 +64,64 @@ final class LcdPreviewView extends View {
 
     private android.graphics.Bitmap swash = null;
 
+    /** The grounds of the cards, kept: making one takes longer than a picture of the display. */
+    private static final android.util.LruCache<String, android.graphics.Bitmap> GROUNDS = new android.util.LruCache<>(12);
+    private boolean asked = false;
+
+    /** The ground of a card; made apart the first time, the plain colour stands in for it. */
+    private void fillCard(Canvas c, int w, int h) {
+        String key = skin + "/" + w + "/" + h;
+        android.graphics.Bitmap b = GROUNDS.get(key);
+        if (b != null) {
+            c.drawBitmap(b, 0, 0, null);
+            return;
+        }
+        c.drawColor(LcdSkin.shade(skin, 0));
+        if (asked || w <= 0 || h <= 0)
+            return;
+        asked = true;
+        StillBlur.run(() -> {
+            android.graphics.Bitmap made = null;
+            try {
+                made = ground(w, h);
+            } catch (Throwable ignored) {
+                // the plain colour stays
+            }
+            final android.graphics.Bitmap done = made;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (done == null)
+                    return;
+                GROUNDS.put(key, done);
+                asked = false;
+                invalidate();
+            });
+        });
+    }
+
+    private android.graphics.Bitmap ground(int w, int h) {
+        if (LcdSkin.painted(skin))
+            return SkinArt.background(skin, w, h, true);
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGB_565);
+        Canvas c = new Canvas(b);
+        c.drawColor(LcdSkin.shade(skin, 0));
+        LcdSkin.drawSwash(c, w * 0.42f, h * 0.20f, w * 0.60f, h * 0.78f, false);
+        return b;
+    }
+
     private void fillGlass(Canvas c, float w, float h) {
+        if (!boot && (LcdSkin.painted(skin) || skin == LcdSkin.MALL)) {
+            fillCard(c, (int) w, (int) h);
+            return;
+        }
         if (LcdSkin.painted(skin)) {
             if (swash == null || swash.getWidth() != (int) w || swash.getHeight() != (int) h)
-                swash = SkinArt.background(skin, (int) w, (int) h, !boot);
+                swash = SkinArt.background(skin, (int) w, (int) h, false);
             c.drawBitmap(swash, 0, 0, null);
             return;
         }
         if (skin == LcdSkin.MALL) {
             if (swash == null || swash.getWidth() != (int) w || swash.getHeight() != (int) h) {
-                if (boot) {
-                    swash = LcdSkin.mallBackground((int) w, (int) h);
-                } else {
-                    swash = android.graphics.Bitmap.createBitmap((int) w, (int) h,
-                            android.graphics.Bitmap.Config.RGB_565);
-                    Canvas b = new Canvas(swash);
-                    b.drawColor(LcdSkin.shade(skin, 0));
-                    LcdSkin.drawSwash(b, w * 0.42f, h * 0.20f, w * 0.60f, h * 0.78f, false);
-                }
+                swash = LcdSkin.mallBackground((int) w, (int) h);
             }
             c.drawBitmap(swash, 0, 0, null);
             return;
@@ -101,6 +141,7 @@ final class LcdPreviewView extends View {
     private void drawPreview(Canvas c) {
         float w = getWidth(), h = getHeight();
         boolean painted = LcdSkin.painted(skin);
+        paint.setStyle(Paint.Style.FILL); // the outline of the last drawing left it on lines
         float line = LcdSkin.dp(painted ? selected ? 2f : 1f : selected ? 3f : 2f);
         int ink = LcdSkin.shade(skin, 3);
         rect.set(line / 2, line / 2, w - line / 2, h - line / 2);

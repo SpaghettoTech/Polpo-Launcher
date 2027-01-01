@@ -184,6 +184,8 @@ public class MainActivity extends AppCompatActivity {
         // Lets deferrable work (list rebuilds, wallpaper frames) step aside
         // while the user is touching or scrolling.
         ScrollActivityTracker.noteTouch(ev);
+        if (rightClicked(ev))
+            return true;
         if (sideScreens != null) {
             if (sideScreens.swallows(ev) || sideScreens.onTouch(ev, isSideSwipeFree(ev)))
                 return true;
@@ -192,6 +194,8 @@ public class MainActivity extends AppCompatActivity {
                 return super.dispatchTouchEvent(ev);
         }
         int swipeAction = ev.getActionMasked();
+        if (secondHomeTap(ev))
+            return true;
         boolean swipeEligible = swipeGestureDetector != null && !hasAnyFloatingWindowOpen();
         if (swipeAction == MotionEvent.ACTION_DOWN) {
             homeSwipeFired = false;
@@ -246,6 +250,53 @@ public class MainActivity extends AppCompatActivity {
         }
         return super.dispatchTouchEvent(ev);
     }
+
+    /**
+     * The second tap on the home, read from the touch itself. A view gives no
+     * click for a tap that follows another within some 60 ms, which is how a
+     * quick double tap sometimes did nothing.
+     *
+     * @return true when this lift completed a double tap
+     */
+    private boolean secondHomeTap(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            float reach = dpToPx(72);
+            homeTapAgain = homeLiftMs > 0 && ev.getEventTime() - homeLiftMs < HOME_TAP_WAIT_MS + 30L
+                    && Math.abs(ev.getRawX() - homeTapX) < reach && Math.abs(ev.getRawY() - homeTapY) < reach;
+            homeTapX = ev.getRawX();
+            homeTapY = ev.getRawY();
+            // The finger is back in time: what the first tap opens waits.
+            if (homeTapAgain)
+                mainHandler.removeCallbacks(homeSingleTap);
+            else
+                lastTapMs = 0;
+        } else if (homeTapAgain && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_MOVE && (Math.abs(ev.getRawX() - homeTapX) > dpToPx(24)
+                        || Math.abs(ev.getRawY() - homeTapY) > dpToPx(24)))) {
+            homeTapAgain = false;
+        } else if (action == MotionEvent.ACTION_UP) {
+            boolean quick = homeTapAgain && ev.getEventTime() - ev.getDownTime() < 400L;
+            boolean twice = quick && lastTapMs > 0;
+            // On a busy phone both taps are read before the first click runs:
+            // that click then finds the second tap done.
+            homeTwiceMs = quick && !twice ? SystemClock.uptimeMillis() : 0;
+            homeTapAgain = false;
+            homeLiftMs = twice ? 0 : ev.getEventTime();
+            if (twice) {
+                lastTapMs = 0;
+                homeSwipeZone = HOME_SWIPE_NONE;
+                dispatchCancelToChildren(ev);
+                lockScreen();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private long homeLiftMs, homeTwiceMs, homeLockedMs;
+    private boolean homeTapAgain;
+    private float homeTapX, homeTapY;
 
     private void dispatchCancelToChildren(MotionEvent ev) {
         MotionEvent cancel = MotionEvent.obtain(ev);
@@ -949,19 +1000,20 @@ public class MainActivity extends AppCompatActivity {
     private static final int WIDGET_NOTIFICATIONS = 9;
     private static final int WIDGET_WEATHER = 10;
     private static final int WIDGET_NOTES = 11;
-    private static final int WIDGET_COUNT = 12;
+    private static final int WIDGET_VIBES = 12;
+    private static final int WIDGET_COUNT = 13;
     private static final String[] WIDGET_KEYS = {
             "music", "photo", "calendar", "stopwatch", "calculator", "maps", "fav_apps",
-            "clock", "sidebar", "notifications", "weather", "notes" };
+            "clock", "sidebar", "notifications", "weather", "notes", "vibes" };
     private static final String[] WIDGET_LABELS = {
             "Music player", "Custom photo", "Today's calendar", "Stopwatch",
             "Calculator", "Maps", "Favourite apps", "Clock", "Sidebar commands",
-            "Notifications", "Weather", "Notes" };
+            "Notifications", "Weather", "Notes", "Vibes" };
     private static final float[][] WIDGET_DEFAULT_SIZES = {
             { 0.36f, 0.15f }, { 0.31f, 0.30f }, { 0.46f, 0.34f },
             { 0.36f, 0.15f }, { 0.38f, 0.40f }, { 0.46f, 0.24f },
             { 0.28f, 0.24f }, { 0.46f, 0.17f }, { 0.34f, 0.30f },
-            { 0.48f, 0.30f }, { 0.46f, 0.22f }, { 0.46f, 0.28f } };
+            { 0.48f, 0.30f }, { 0.46f, 0.22f }, { 0.46f, 0.28f }, { 0.48f, 0.26f } };
     // Hides the title bar of every widget: the content fills the whole card
     // and a long press anywhere on the card starts a drag instead.
     private boolean widgetHideHeader = false;
@@ -1025,7 +1077,7 @@ public class MainActivity extends AppCompatActivity {
     private String widgetPhotoBitmapUri = "";
     private String widgetPhotoLoadingUri = "";
     private final Map<String, Drawable> widgetAppIconCache = new HashMap<>();
-    private static final int WIDGET_PHOTO_REQ = 777;
+    private static final int WIDGET_PHOTO_REQ = 777, SIDE_PHOTO_REQ = 778; // and 779, the right side
     /** Favourite apps widget: icons only. */
     private boolean widgetHideAppNames = false;
     private final Runnable widgetRectsRunnable = this::applyWidgetRects;
@@ -1822,7 +1874,10 @@ public class MainActivity extends AppCompatActivity {
         sInstance = this;
         adminComponent = new android.content.ComponentName(this, AdminReceiver.class);
         devicePolicyManager = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        applyOrientation();
         loadSettings();
+        getApplicationContext().registerComponentCallbacks(screenWatch);
+        watchFold(true);
         // The icon cache is static and may outlive a previous activity.
         refreshIconStyle();
         applyLauncherFontToViewTree(getWindow().getDecorView());
@@ -2344,6 +2399,10 @@ public class MainActivity extends AppCompatActivity {
         if (sideScreens != null)
             sideScreens.onDestroy();
         super.onDestroy();
+        getApplicationContext().unregisterComponentCallbacks(screenWatch);
+        if (turnWatch != null)
+            ((android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE)).unregisterDisplayListener(turnWatch);
+        watchFold(false);
         if (videoWallpaperView != null) {
             videoWallpaperView.release();
             videoWallpaperView = null;
@@ -2690,8 +2749,22 @@ public class MainActivity extends AppCompatActivity {
                 // Top bar: notch area. Set padding so the text is centered
                 // between the notch and the bottom of the prompt bar.
                 View topBar = findViewById(R.id.topBar);
+                androidx.core.graphics.Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+                // On its side the phone has the camera and the buttons there.
+                int edgeLeft = Math.max(bars.left, cutout.left), edgeRight = Math.max(bars.right, cutout.right);
+                View mainContent = findViewById(R.id.mainContent);
+                if (mainContent != null)
+                    mainContent.setPadding(edgeLeft, 0, edgeRight, 0);
+                View widgetsRoom = findViewById(R.id.widgetLayer);
+                if (widgetsRoom != null && widgetsRoom.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams wm = (ViewGroup.MarginLayoutParams) widgetsRoom.getLayoutParams();
+                    if (wm.leftMargin != edgeLeft || wm.rightMargin != edgeRight) {
+                        wm.leftMargin = edgeLeft;
+                        wm.rightMargin = edgeRight;
+                        widgetsRoom.setLayoutParams(wm);
+                    }
+                }
                 if (topBar != null) {
-                    androidx.core.graphics.Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
                     int notchHeight = cutout.top;
 
                     int pSide = dpToPx(LcdSkin.modern() ? 16 : 8);
@@ -2700,7 +2773,7 @@ public class MainActivity extends AppCompatActivity {
 
                     // Top padding = notch + small padding
                     // Bottom padding = same small padding to achieve visual centering
-                    topBar.setPadding(pSide, topGap + internalPadding, pSide, internalPadding);
+                    topBar.setPadding(pSide + edgeLeft, topGap + internalPadding, pSide + edgeRight, internalPadding);
                 }
 
                 // With the top bar hidden, main content is shifted down by the
@@ -2716,8 +2789,11 @@ public class MainActivity extends AppCompatActivity {
                 int bottomInset = keyboardUp ? (ime.bottom + dpToPx(10)) : bars.bottom;
                 // Input bar: move up but maintain continuum background
                 if (inputBarLayout != null) {
-                    inputBarLayout.setPadding(inputBarLayout.getPaddingLeft(), inputBarLayout.getPaddingTop(),
-                            inputBarLayout.getPaddingRight(), bottomInset + inputBarFoot);
+                    inputBarLayout.setPadding(inputBarLayout.getPaddingLeft() + edgeLeft - inputEdgeLeft,
+                            inputBarLayout.getPaddingTop(),
+                            inputBarLayout.getPaddingRight() + edgeRight - inputEdgeRight, bottomInset + inputBarFoot);
+                    inputEdgeLeft = edgeLeft;
+                    inputEdgeRight = edgeRight;
                 }
 
                 // A vertical sidebar sits directly on top of inputBar, which
@@ -3810,17 +3886,31 @@ public class MainActivity extends AppCompatActivity {
             this::equalizeHorizontalHeaderHeights;
     private final Runnable horizontalClockSizingRunnable = this::applyCommandBarOrientation;
     private final HashMap<String, List<String>> contactSuggestionCache = new HashMap<>();
+    private boolean commandBarWaited = false;
     private final Runnable commandBarUpdateRunnable = () -> {
         commandBarUpdatePosted = false;
         if (etInput == null || isFinishing() || isDestroyed())
             return;
         String query = etInput.getText().toString().trim();
+        // A command was just given: first the window it opens, then the buttons.
+        if (query.isEmpty() && !lastCommandQueryEmpty && (!commandBarWaited || SoftClock.busy())) {
+            commandBarWaited = true;
+            commandBarUpdatePosted = true;
+            mainHandler.postDelayed(this.commandBarUpdateRunnableRef(), 60L);
+            return;
+        }
+        commandBarWaited = false;
         LinearLayout bar = getActiveCommandBarContent();
         // The same buttons are already there.
         if (bar != null && bar.getChildCount() > 0 && commandBarState(query).equals(commandBarShown))
             return;
         updateCommandBar(query);
     };
+
+    private Runnable commandBarUpdateRunnableRef() {
+        return commandBarUpdateRunnable;
+    }
+
     private boolean sidebarPositionsPosted = false;
 
     /** Everything the buttons of the command bar depend on. */
@@ -7037,22 +7127,7 @@ public class MainActivity extends AppCompatActivity {
     // Double-tap to sleep
     // ─────────────────────────────────────────────────────────────────────────
     private void setupDoubleTap() {
-        View.OnClickListener dtl = v -> {
-            long now = System.currentTimeMillis();
-            if (now - lastTapMs < 380) {
-                lastTapMs = 0;
-                lockScreen();
-            } else if (isHomeInputBarHidden()) {
-                // With the typing bar hidden the terminal is the only input
-                // surface: a single tap must open its floating window, not
-                // reveal the home keyboard behind a bar that is not there.
-                lastTapMs = now;
-                showFloatingTerminalWindow();
-            } else {
-                lastTapMs = now;
-                showKeyboard();
-            }
-        };
+        View.OnClickListener dtl = v -> handleHomeTap();
         terminalScroll.setOnClickListener(dtl);
         terminalOutput.setOnClickListener(dtl);
 
@@ -7063,11 +7138,64 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // What a single tap opens (terminal, keyboard) comes up right under the
+    // finger. Opened at once it caught the second tap of a double one, and the
+    // screen stayed on; so it waits as long as a second tap may take.
+    private static final long HOME_TAP_WAIT_MS = 270L;
+    private final Runnable homeSingleTap = () -> {
+        lastTapMs = 0;
+        if (isFinishing() || isDestroyed() || !isResumed)
+            return;
+        // With the typing bar hidden the terminal is the only input
+        // surface: a single tap must open its floating window, not
+        // reveal the home keyboard behind a bar that is not there.
+        if (isHomeInputBarHidden())
+            showFloatingTerminalWindow();
+        else
+            showKeyboard();
+    };
+
+    private void handleHomeTap() {
+        mainHandler.removeCallbacks(homeSingleTap);
+        long now = SystemClock.uptimeMillis();
+        if (now - homeLockedMs < 400L)
+            return; // the click of the second tap, after the lock
+        if (homeTwiceMs > 0 && now - homeTwiceMs < 400L) {
+            homeTwiceMs = lastTapMs = 0;
+            homeLockedMs = now;
+            lockScreen();
+            return;
+        }
+        lastTapMs = now; // the second one: secondHomeTap()
+        if (!homeTapAgain)
+            mainHandler.postDelayed(homeSingleTap, HOME_TAP_WAIT_MS);
+    }
+
     private void lockScreen() {
+        lockScreen(0);
+    }
+
+    /** After a restart of the app the system needs a moment to bind the service again. */
+    private void lockScreen(int tries) {
         // Same as the power button: the fingerprint still unlocks. The device
         // administrator lock makes Android ask for the PIN.
-        if (FloatingOverlayAccessibilityService.lockScreen())
+        if (FloatingOverlayAccessibilityService.lockScreen()) {
+            // Some phones accept the request and do nothing: ask the other way.
+            mainHandler.postDelayed(() -> {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (isResumed && pm != null && pm.isInteractive() && devicePolicyManager != null
+                        && devicePolicyManager.isAdminActive(adminComponent))
+                    devicePolicyManager.lockNow();
+            }, 1_200L);
             return;
+        }
+        if (tries < 8 && !FloatingOverlayAccessibilityService.isConnected() && isFloatingOverlayServiceEnabled()) {
+            mainHandler.postDelayed(() -> {
+                if (isResumed)
+                    lockScreen(tries + 1);
+            }, 200L);
+            return;
+        }
         if (devicePolicyManager != null && devicePolicyManager.isAdminActive(adminComponent)) {
             devicePolicyManager.lockNow();
         } else {
@@ -9703,14 +9831,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Single tap opens the floating terminal, double tap locks the screen. */
     private void handleHomeTerminalTap() {
-        long now = System.currentTimeMillis();
-        if (now - lastTapMs < 380) {
-            lastTapMs = 0;
-            lockScreen();
-        } else {
-            lastTapMs = now;
-            showFloatingTerminalWindow();
-        }
+        handleHomeTap();
     }
 
     /**
@@ -13137,6 +13258,125 @@ public class MainActivity extends AppCompatActivity {
         return createFloatingWindowShell(title, deriveWindowKey(title), onClose);
     }
 
+    /** The space for windows now: the home, or the display while another app is in front. */
+    private int[] floatingRoom() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        if (isActivityStopped)
+            dm = getApplicationContext().getResources().getDisplayMetrics();
+        return new int[] { dm.widthPixels, dm.heightPixels };
+    }
+
+    /** Windows have a place of their own on each kind of screen too. */
+    private String windowShape() {
+        int[] room = floatingRoom();
+        float d = getResources().getDisplayMetrics().density;
+        String id = ScreenShape.of(room[0] / d, room[1] / d);
+        return id.equals(prefs.getString("layout_home_shape", id)) ? "" : "shape_" + id + "_";
+    }
+
+    /** Where a window was left on this kind of screen, or its usual place: {x, y, w, h}. */
+    private int[] windowPlace(String key, int[] room) {
+        int screenW = room[0], screenH = room[1], nav = getNavigationBarHeightPx();
+        int minW = dpToPx(240), minH = dpToPx(260);
+        int maxW = Math.max(1, screenW - dpToPx(16)), maxH = Math.max(1, screenH - dpToPx(32));
+        // A restored size must leave the system navigation bar uncovered.
+        if (nav > 0)
+            maxH = Math.max(1, Math.min(maxH, screenH - nav - dpToPx(8)));
+        minW = Math.min(minW, maxW);
+        minH = Math.min(minH, maxH);
+        // On a large screen a window does not grow along, on a low one it takes the height.
+        int w = Math.max(dpToPx(280), Math.min(dpToPx(460), (int) (screenW * 0.86f)));
+        int h = Math.max(dpToPx(380), Math.min(dpToPx(720), (int) (screenH * 0.72f)));
+        String p = windowShape();
+        int savedW = prefs.getInt(p + "float_win_w_" + key, -1), savedH = prefs.getInt(p + "float_win_h_" + key, -1);
+        int savedX = prefs.getInt(p + "float_win_x_" + key, -1), savedY = prefs.getInt(p + "float_win_y_" + key, -1);
+        w = Math.max(minW, Math.min(savedW > 0 ? savedW : w, maxW));
+        h = Math.max(minH, Math.min(savedH > 0 ? savedH : h, maxH));
+        int x = Math.max(0, savedX >= 0 ? Math.min(savedX, screenW - w) : (screenW - w) / 2);
+        int y = Math.max(0, savedY >= 0 ? Math.min(savedY, screenH - h) : (screenH - h) / 2);
+        // Never on top of the navigation bar, even when saved by an older build.
+        if (nav > 0 && y + h > screenH - nav)
+            y = Math.max(0, screenH - nav - h);
+        return new int[] { x, y, w, h };
+    }
+
+    private int windowsRoomW = 0, windowsRoomH = 0;
+
+    /** What the camera shows and reads, while the scanner is open. */
+    private Preview cameraView = null;
+    private ImageAnalysis cameraReader = null;
+
+    private android.hardware.display.DisplayManager.DisplayListener turnWatch = null;
+
+    /** The picture of the camera stays upright when the screen turns. */
+    private void turnCamera() {
+        if (turnWatch == null && cameraView != null) {
+            // From one side straight to the other nothing else tells.
+            turnWatch = new android.hardware.display.DisplayManager.DisplayListener() {
+                @Override
+                public void onDisplayAdded(int id) {
+                }
+
+                @Override
+                public void onDisplayRemoved(int id) {
+                }
+
+                @Override
+                public void onDisplayChanged(int id) {
+                    turnCamera();
+                }
+            };
+            ((android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE)).registerDisplayListener(turnWatch, mainHandler);
+        }
+        try {
+            int turn = ((WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRotation();
+            if (cameraView != null)
+                cameraView.setTargetRotation(turn);
+            if (cameraReader != null)
+                cameraReader.setTargetRotation(turn);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** The screen turned, unfolded or was resized: open windows follow. */
+    private void refitWindows() {
+        turnCamera();
+        int[] room = floatingRoom();
+        if (room[0] == windowsRoomW && room[1] == windowsRoomH)
+            return;
+        windowsRoomW = room[0];
+        windowsRoomH = room[1];
+        lastOverlayImeTop = -1;
+        for (View w : getAllFloatingWindowViews()) {
+            if (!(w != null && w.getTag() instanceof FloatingShell))
+                continue;
+            FloatingShell s = (FloatingShell) w.getTag();
+            if (s.isClosing || s.panel == null)
+                continue;
+            s.isDragging = s.isResizing = false;
+            s.isTypingAdjusted = false;
+            int[] at = windowPlace(s.windowKey, room);
+            s.preTypingX = at[0];
+            s.preTypingY = at[1];
+            s.preTypingW = at[2];
+            s.preTypingH = at[3];
+            updateFloatingWindowGeometry(s, at[0], at[1], at[2], at[3]);
+        }
+        repositionMinimizedDocks();
+    }
+
+    private final android.content.ComponentCallbacks screenWatch = new android.content.ComponentCallbacks() {
+        @Override
+        public void onConfigurationChanged(android.content.res.Configuration c) {
+            // The home hears of it only when it is seen again.
+            mainHandler.post(MainActivity.this::refitWindows);
+        }
+
+        @Override
+        public void onLowMemory() {
+        }
+    };
+
     private FloatingShell createFloatingWindowShell(String title, String windowKey, Runnable onClose) {
         int cornerDp = (floatWinStylePreset == FLOAT_SHAPE_ROUNDED_RECT)
                 ? floatWinCustomCornerRadius
@@ -13148,44 +13388,11 @@ public class MainActivity extends AppCompatActivity {
         int accentClr = clrAccent;
         int rowHover = withAlpha(getSelectionColor(isDarkMode ? Color.WHITE : Color.BLACK), 0x22);
 
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        int screenW = dm.widthPixels;
-        int screenH = dm.heightPixels;
-
-        int minW = dpToPx(240);
-        int minH = dpToPx(260);
-        int maxW = Math.max(minW, screenW - dpToPx(16));
-        int maxH = Math.max(minH, screenH - dpToPx(32));
-        // A restored size must leave the system navigation bar uncovered.
-        int navBarPx = getNavigationBarHeightPx();
-        if (navBarPx > 0)
-            maxH = Math.max(minH, Math.min(maxH, screenH - navBarPx - dpToPx(8)));
-
-        int defW = Math.max(dpToPx(280), (int) (screenW * 0.86f));
-        int defH = Math.max(dpToPx(380), (int) (screenH * 0.72f));
-        if (defW > maxW)
-            defW = maxW;
-        if (defH > maxH)
-            defH = maxH;
-
-        int savedW = (prefs != null) ? prefs.getInt("float_win_w_" + windowKey, -1) : -1;
-        int savedH = (prefs != null) ? prefs.getInt("float_win_h_" + windowKey, -1) : -1;
-        int savedX = (prefs != null) ? prefs.getInt("float_win_x_" + windowKey, -1) : -1;
-        int savedY = (prefs != null) ? prefs.getInt("float_win_y_" + windowKey, -1) : -1;
-
-        int panelW = (savedW > 0) ? Math.max(minW, Math.min(savedW, maxW)) : defW;
-        int panelH = (savedH > 0) ? Math.max(minH, Math.min(savedH, maxH)) : defH;
-        int panelX = (savedX >= 0) ? Math.max(0, Math.min(savedX, screenW - panelW))
-                : Math.max(0, (screenW - panelW) / 2);
-        int panelY = (savedY >= 0) ? Math.max(0, Math.min(savedY, screenH - panelH))
-                : Math.max(0, (screenH - panelH) / 2);
-        // Never open a window on top of the navigation bar, even when the
-        // position was saved by an older build.
-        if (navBarPx > 0) {
-            int maxBottom = screenH - navBarPx;
-            if (panelY + panelH > maxBottom)
-                panelY = Math.max(0, maxBottom - panelH);
-        }
+        int[] room = floatingRoom(), place = windowPlace(windowKey, room);
+        int screenW = room[0], screenH = room[1];
+        int minW = Math.min(dpToPx(240), Math.max(1, screenW - dpToPx(16)));
+        int minH = Math.min(dpToPx(260), Math.max(1, screenH - dpToPx(32)));
+        int panelX = place[0], panelY = place[1], panelW = place[2], panelH = place[3];
 
         final FloatingShell shell = new FloatingShell();
         shell.windowKey = windowKey;
@@ -13788,8 +13995,8 @@ public class MainActivity extends AppCompatActivity {
                     shell.preTypingH = shell.curH;
                     if (prefs != null) {
                         prefs.edit()
-                                .putInt("float_win_x_" + shell.windowKey, shell.curX)
-                                .putInt("float_win_y_" + shell.windowKey, shell.curY)
+                                .putInt(windowShape() + "float_win_x_" + shell.windowKey, shell.curX)
+                                .putInt(windowShape() + "float_win_y_" + shell.windowKey, shell.curY)
                                 .apply();
                     }
                     // If the keyboard appeared while the user was dragging,
@@ -13823,8 +14030,8 @@ public class MainActivity extends AppCompatActivity {
                     shell.preTypingH = shell.curH;
                     if (prefs != null) {
                         prefs.edit()
-                                .putInt("float_win_x_" + shell.windowKey, shell.curX)
-                                .putInt("float_win_y_" + shell.windowKey, shell.curY)
+                                .putInt(windowShape() + "float_win_x_" + shell.windowKey, shell.curX)
+                                .putInt(windowShape() + "float_win_y_" + shell.windowKey, shell.curY)
                                 .apply();
                     }
                     if (isImeCurrentlyVisible())
@@ -13970,8 +14177,8 @@ public class MainActivity extends AppCompatActivity {
                     shell.preTypingH = shell.curH;
                     if (prefs != null) {
                         prefs.edit()
-                                .putInt("float_win_w_" + shell.windowKey, shell.curW)
-                                .putInt("float_win_h_" + shell.windowKey, shell.curH)
+                                .putInt(windowShape() + "float_win_w_" + shell.windowKey, shell.curW)
+                                .putInt(windowShape() + "float_win_h_" + shell.windowKey, shell.curH)
                                 .apply();
                     }
                     if (isImeCurrentlyVisible())
@@ -13992,8 +14199,8 @@ public class MainActivity extends AppCompatActivity {
                     shell.preTypingH = shell.curH;
                     if (prefs != null) {
                         prefs.edit()
-                                .putInt("float_win_w_" + shell.windowKey, shell.curW)
-                                .putInt("float_win_h_" + shell.windowKey, shell.curH)
+                                .putInt(windowShape() + "float_win_w_" + shell.windowKey, shell.curW)
+                                .putInt(windowShape() + "float_win_h_" + shell.windowKey, shell.curH)
                                 .apply();
                     }
                     if (isImeCurrentlyVisible())
@@ -16174,6 +16381,21 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** Minimised windows wait at the edge that the command bar leaves free. */
+    private boolean dockOnRight() {
+        return !isActivityStopped && !layoutSidebarHorizontal && isElementVisible(ELEMENT_SIDEBAR)
+                && getSidebarCrossFraction() < 0.5f;
+    }
+
+    /** One below the other, closer together when the screen is low. */
+    private int dockTop(int index) {
+        int first = dpToPx(110), step = dpToPx(42), last = floatingRoom()[1] - getNavigationBarHeightPx() - dpToPx(42);
+        int many = minimizedShells.size() - 1;
+        if (many > 0)
+            step = Math.max(dpToPx(14), Math.min(step, (last - first) / many));
+        return first + index * step;
+    }
+
     private void createMinimizedDockView(FloatingShell shell) {
         if (shell == null || !shell.isMinimized)
             return;
@@ -16190,7 +16412,7 @@ public class MainActivity extends AppCompatActivity {
         int dockIndex = minimizedShells.indexOf(shell);
         if (dockIndex < 0)
             dockIndex = 0;
-        int dockY = dpToPx(110) + dockIndex * dpToPx(42);
+        int dockY = dockTop(dockIndex);
 
         LinearLayout dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
@@ -16199,12 +16421,18 @@ public class MainActivity extends AppCompatActivity {
         // original distance from the physical edge.
         dock.setPadding(dpToPx(8) + dockBleed, dpToPx(4), dpToPx(8), dpToPx(4));
         dock.setBackground(createMinimizedDockBackground());
+        final boolean right = dockOnRight();
+        dock.setTag(right);
+        if (right)
+            dock.setScaleX(-1f); // drawn for the left edge
 
         MinimizedIconView iconView = new MinimizedIconView(this,
                 getMinimizedIconKey(shell),
                 getTextElementColor(TEXT_ELEMENT_MINIMIZED_ICONS));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dpToPx(20), dpToPx(20));
         iconView.setLayoutParams(iconLp);
+        if (right)
+            iconView.setScaleX(-1f);
         String dockTitle = shell.titleTv != null && shell.titleTv.getText() != null
                 ? shell.titleTv.getText().toString() : shell.windowKey;
         iconView.setContentDescription(dockTitle);
@@ -16226,26 +16454,27 @@ public class MainActivity extends AppCompatActivity {
             try {
                 if (wm != null) {
                     wm.addView(dock,
-                            createFloatingOverlayParams(dockW, dockH, -dockBleed, dockY));
+                            createFloatingOverlayParams(dockW, dockH,
+                                    right ? floatingRoom()[0] - dockW + dockBleed : -dockBleed, dockY));
                 }
             } catch (Exception e) {
                 FrameLayout host = getOrCreateFloatingHostLayer();
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dockW, dockH);
-                lp.gravity = Gravity.TOP | Gravity.START;
-                lp.leftMargin = -dockBleed;
+                lp.gravity = Gravity.TOP | (right ? Gravity.RIGHT : Gravity.LEFT);
+                lp.leftMargin = lp.rightMargin = -dockBleed;
                 lp.topMargin = dockY;
                 host.addView(dock, lp);
             }
         } else {
             FrameLayout host = getOrCreateFloatingHostLayer();
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dockW, dockH);
-            lp.gravity = Gravity.TOP | Gravity.START;
-            lp.leftMargin = -dockBleed;
+            lp.gravity = Gravity.TOP | (right ? Gravity.RIGHT : Gravity.LEFT);
+            lp.leftMargin = lp.rightMargin = -dockBleed;
             lp.topMargin = dockY;
             host.addView(dock, lp);
         }
 
-        dock.setTranslationX(-dockW);
+        dock.setTranslationX(right ? dockW : -dockW);
         dock.animate().translationX(0).setDuration(150)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
@@ -16337,8 +16566,11 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < minimizedShells.size(); i++) {
             FloatingShell s = minimizedShells.get(i);
             final View dock = s.minimizedDockView;
-            if (dock != null) {
-                final int targetY = dpToPx(110) + i * dpToPx(42);
+            if (dock != null && !isActivityStopped && dock.getTag() instanceof Boolean
+                    && (Boolean) dock.getTag() != dockOnRight()) {
+                createMinimizedDockView(s);
+            } else if (dock != null) {
+                final int targetY = dockTop(i);
                 if (dock.getLayoutParams() instanceof WindowManager.LayoutParams) {
                     WindowManager.LayoutParams lp = (WindowManager.LayoutParams) dock.getLayoutParams();
                     final int startY = lp.y;
@@ -17362,7 +17594,7 @@ public class MainActivity extends AppCompatActivity {
             replyRow.setPadding(0, dpToPx(4), 0, 0);
             replyRow.setVisibility(View.GONE);
 
-            EditText replyEt = new EditText(this);
+            EditText replyEt = new Field(this);
             replyEt.setHint("reply...");
             replyEt.setHintTextColor(getEffectiveHintColor());
             replyEt.setTextColor(getEffectiveTextColor());
@@ -17680,7 +17912,7 @@ public class MainActivity extends AppCompatActivity {
         promptLabel.setTypeface(getLauncherTypeface(), android.graphics.Typeface.BOLD);
         inputRow.addView(promptLabel);
 
-        EditText etCmd = new EditText(this);
+        EditText etCmd = new Field(this);
         etCmd.setTag("etCmd");
         etCmd.setFocusable(true);
         etCmd.setFocusableInTouchMode(true);
@@ -18138,7 +18370,7 @@ public class MainActivity extends AppCompatActivity {
         btnOpenExternal.setFocusable(true);
         navBar.addView(btnOpenExternal);
 
-        EditText etUrl = new EditText(this);
+        EditText etUrl = new Field(this);
         etUrl.setTag("etUrl");
         etUrl.setText(targetUrl);
         etUrl.setHint("Search or enter URL...");
@@ -18598,6 +18830,9 @@ public class MainActivity extends AppCompatActivity {
                         // is not resumed (overlay mode)
                         androidx.lifecycle.LifecycleOwner cameraOwner = () -> cameraOverlayLifecycle;
                         qrCameraProvider.bindToLifecycle(cameraOwner, selector, preview, analysis);
+                        cameraView = preview;
+                        cameraReader = analysis;
+                        turnCamera();
                     }
                 } catch (Exception e) {
                     printError("Camera error: " + e.getMessage());
@@ -18641,7 +18876,7 @@ public class MainActivity extends AppCompatActivity {
             { "Animations", "How windows and menus move", "motion", "LOOK" },
             { "Home layout", "Move and resize, sidebar, what is shown", "layout", "HOME" },
             { "Widgets", "Choose, arrange, style and content", "widgets", "HOME" },
-            { "Side screens", "Left and right screens and their styles", "sides", "HOME" },
+            { "Side screens", "Left and right screens, styles, background", "sides", "HOME" },
             { "Command buttons", "Which ones are shown, shape and border", "button", "HOME" },
             { "Floating windows", "Shape, border, what happens with apps", "window", "MORE" },
             { "Gestures, search & apps", "Swipes, web search, default apps, backup", "hand", "MORE" },
@@ -18653,7 +18888,7 @@ public class MainActivity extends AppCompatActivity {
             "color colors typeface text transparency opacity",
             "background video photo gallery picture gradient live",
             "motion transition speed effect",
-            "position size drag editor hide show divider line full screen typing bar glow orientation",
+            "position size drag editor hide show divider line full screen typing bar glow orientation rotate rotation landscape portrait lock tablet fold",
             "photo clock weather notes calendar pin favourite",
             "swipe pages music search calendar notes transition",
             "commands chips sidebar",
@@ -18763,7 +18998,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         customPanelHead.setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(4));
-        final EditText find = new EditText(this);
+        final EditText find = new Field(this);
         customPanelSearch = find;
         find.setSingleLine(true);
         find.setHint("Search an option");
@@ -18840,6 +19075,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         if (customPanelTab == CUSTOM_TAB_HOME && customPanelScrollView != null && customPanelSeek == null)
             customPanelHomeScroll = customPanelScrollView.getScrollY();
+        final boolean turned = customPanelTab != page;
         customPanelTab = page;
         customPanelIndex.clear(); // values in the names may change
         if (customPanelWindow != null) {
@@ -18867,6 +19103,8 @@ public class MainActivity extends AppCompatActivity {
         final android.widget.ScrollView sv = customPanelScrollView;
         sv.scrollTo(0, 0);
         final int y = page == CUSTOM_TAB_HOME ? customPanelHomeScroll : 0;
+        if (turned)
+            turnCustomPage(customPanelContentContainer, page != CUSTOM_TAB_HOME);
         if (seek != null || y > 0)
             sv.post(() -> {
                 if (sv != customPanelScrollView || customPanelTab != page)
@@ -18896,6 +19134,21 @@ public class MainActivity extends AppCompatActivity {
                 });
                 fade.start();
             });
+    }
+
+    /** The new page comes in from the side it lies on, going in or back. */
+    private void turnCustomPage(View content, boolean in) {
+        if (WindowMotion.NONE.equals(WindowMotion.resolve(animationInterfaceStyle))
+                || !android.animation.ValueAnimator.areAnimatorsEnabled())
+            return;
+        final float way = dpToPx(in ? 28 : -28);
+        content.setTranslationX(way);
+        content.setAlpha(0f);
+        new SoftClock(this, 210f * animationTimeFactor(), t -> {
+            float left = (1f - t) * (1f - t) * (1f - t);
+            content.setTranslationX(way * left);
+            content.setAlpha(Math.min(1f, t * 2.2f));
+        }).start();
     }
 
     private static String customRowName(CharSequence s) {
@@ -20281,7 +20534,7 @@ public class MainActivity extends AppCompatActivity {
             inputRow.setTag(R.id.tag_input_bar, Boolean.FALSE);
             applyInputBarBackground(inputRow, false);
 
-            EditText input = new EditText(this);
+            EditText input = new Field(this);
             input.setHint("Reply to " + safeLabel(conversation.title) + "\u2026");
             input.setHintTextColor(getEffectiveHintColor());
             input.setTextColor(getEffectiveTextColor());
@@ -20823,7 +21076,7 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         sv.setLayoutParams(svLp);
 
-        EditText etNote = new EditText(this);
+        EditText etNote = new Field(this);
         etNote.setTag("etNote");
         etNote.setText(note.text != null ? note.text : "");
         etNote.setTextColor(customTextColor != null ? customTextColor : clrText);
@@ -20978,7 +21231,7 @@ public class MainActivity extends AppCompatActivity {
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
 
         // Search input
-        EditText searchEt = new EditText(this);
+        EditText searchEt = new Field(this);
         searchEt.setTag("appsSearchEt");
         searchEt.setHint("search apps\u2026");
         searchEt.setHintTextColor(getEffectiveHintColor());
@@ -23150,6 +23403,7 @@ public class MainActivity extends AppCompatActivity {
         sb.append(
                 "html, body { width:100%; height:100%; overflow:hidden; background:var(--fl-map-base); font-family:monospace; } ");
         sb.append("#map { width:100%; height:100%; } ");
+        sb.append("@media (max-height:190px) { #hud { display:none !important; } } "); // a low widget is all map
         sb.append("#hud { position:absolute; top:8px; left:8px; right:8px; z-index:1000; ");
         // The HUD fill is opaque, so a backdrop blur would cost GPU time
         // without changing the visible result.
@@ -24236,7 +24490,7 @@ public class MainActivity extends AppCompatActivity {
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        EditText input = new EditText(this);
+        EditText input = new Field(this);
         input.setText(username);
         input.setSelection(input.getText().length());
         input.setSingleLine(true);
@@ -24683,11 +24937,27 @@ public class MainActivity extends AppCompatActivity {
         addPanelHint(content, "Drag anything on the home, widgets included, and pull its handles to resize it."
                 + " It lines up with what is around it, and Undo takes a step back.");
 
+        addPanelSection(content, "SCREEN", headerColor, divColor);
+        boolean locked = prefs.getBoolean("lock_orientation", false);
+        addPanelRow(content, "  " + (locked ? TGL_ON : TGL_OFF) + "Lock orientation"
+                + (locked ? " (" + prefs.getString("locked_orientation", "portrait") + ")" : ""),
+                textClr, rowHover, () -> {
+                    boolean wide = getResources().getConfiguration().orientation
+                            == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+                    prefs.edit().putBoolean("lock_orientation", !locked)
+                            .putString("locked_orientation", wide ? "landscape" : "portrait").apply();
+                    applyOrientation();
+                    rebuildCustomPanel();
+                });
+        addPanelHint(content, "Locked, the home stays the way it is now. Otherwise it turns with the phone,"
+                + " when auto-rotate is on. Upright, on its side, folded or open, each keeps its own layout.");
+
         addPanelSection(content, "SIDEBAR", headerColor, divColor);
         addPanelRow(content, "  \u21c4  Sidebar orientation: "
                 + (layoutSidebarHorizontal ? "Horizontal" : "Vertical"),
                 textClr, rowHover, () -> {
                     layoutSidebarHorizontal = !layoutSidebarHorizontal;
+                    ownShape();
                     saveSettings();
                     applyHomeLayout();
                     applyElementVisibility();
@@ -24706,6 +24976,7 @@ public class MainActivity extends AppCompatActivity {
                         layoutHorizontalCommandRows =
                                 layoutHorizontalCommandRows
                                         % MAX_HORIZONTAL_COMMAND_ROWS + 1;
+                        ownShape();
                         saveSettings();
                         lastHorizontalChipFlowWidth = -1;
                         // Apply the new cap and the resulting clock/media
@@ -24730,6 +25001,17 @@ public class MainActivity extends AppCompatActivity {
             int rowHover, int divColor, int headerColor) {
         addPanelSection(content, "RESET", headerColor, divColor);
         addPanelRow(content, "  \u21ba  Reset manual layout", textClr, rowHover, () -> {
+            if (!shapePrefix.isEmpty()) {
+                // Made again from the layout of the first screen.
+                SharedPreferences.Editor gone = prefs.edit();
+                for (String key : prefs.getAll().keySet())
+                    if (key.startsWith(shapePrefix) && !key.contains("float_win_"))
+                        gone.remove(key);
+                gone.apply();
+                reloadShape();
+                rebuildCustomPanel();
+                return;
+            }
             layoutSidebarOnLeft = false;
             layoutSidebarHorizontal = false;
             layoutSidebarAtBottom = false;
@@ -26666,7 +26948,7 @@ public class MainActivity extends AppCompatActivity {
         previewBox.addView(preview);
         hexRow.addView(previewBox);
 
-        EditText hexInput = new EditText(this);
+        EditText hexInput = new Field(this);
         hexInput.setSingleLine(true);
         hexInput.setText(String.format(Locale.US, "#%08X", initialColor));
         hexInput.setTextColor(textClr);
@@ -26773,7 +27055,7 @@ public class MainActivity extends AppCompatActivity {
         colorEditorPreview = preview;
         hexRow.addView(previewBox);
 
-        colorEditorHexInput = new EditText(this);
+        colorEditorHexInput = new Field(this);
         colorEditorHexInput.setSingleLine(true);
         colorEditorHexInput.setText(String.format(Locale.US, "#%08X", initialColor));
         colorEditorHexInput.setTextColor(textClr);
@@ -27447,40 +27729,43 @@ public class MainActivity extends AppCompatActivity {
     private void loadManualLayout(SharedPreferences source) {
         if (source == null)
             return;
-        layoutSidebarOnLeft = source.getBoolean("layout_sidebar_left", false);
-        layoutSidebarHorizontal = source.getBoolean("layout_sidebar_horizontal", false);
-        layoutSidebarAtBottom = source.getBoolean("layout_sidebar_bottom", false);
+        pickShape(source);
+        String p = shapeOwn ? shapePrefix : "";
+        layoutSidebarOnLeft = source.getBoolean(p + "layout_sidebar_left", false);
+        layoutSidebarHorizontal = source.getBoolean(p + "layout_sidebar_horizontal", false);
+        layoutSidebarAtBottom = source.getBoolean(p + "layout_sidebar_bottom", false);
         layoutHorizontalCommandRows = Math.max(1, Math.min(
                 MAX_HORIZONTAL_COMMAND_ROWS, source.getInt(
-                        "layout_horizontal_command_rows",
+                        p + "layout_horizontal_command_rows",
                         DEFAULT_HORIZONTAL_COMMAND_ROWS)));
-        columnRefW = source.getFloat("layout_ref_w", 0f);
-        columnRefH = source.getFloat("layout_ref_h", 0f);
-        widgetRefW = source.getFloat("widget_ref_w", 0f);
-        widgetRefH = source.getFloat("widget_ref_h", 0f);
-        layoutClockTop = source.getFloat("layout_clock_top", -1f);
-        layoutClockWidth = source.getFloat("layout_clock_width_frac", DEFAULT_CLOCK_WIDTH_FRAC);
-        layoutMediaWidth = source.getFloat("layout_media_width_frac", 0f);
-        layoutMediaFirst = source.getBoolean("layout_media_first", false);
-        layoutMediaTop = source.getFloat("layout_media_top", -1f);
-        layoutSidebarHorizontalPos = source.getFloat("layout_sidebar_horizontal_pos", -1f);
-        layoutSidebarVerticalPos = source.getFloat("layout_sidebar_vertical_pos", -1f);
+        columnRefW = source.getFloat(p + "layout_ref_w", 0f);
+        columnRefH = source.getFloat(p + "layout_ref_h", 0f);
+        widgetRefW = source.getFloat(p + "widget_ref_w", 0f);
+        widgetRefH = source.getFloat(p + "widget_ref_h", 0f);
+        refDensity = source.getFloat(p + "layout_ref_density", 0f);
+        layoutClockTop = source.getFloat(p + "layout_clock_top", -1f);
+        layoutClockWidth = source.getFloat(p + "layout_clock_width_frac", DEFAULT_CLOCK_WIDTH_FRAC);
+        layoutMediaWidth = source.getFloat(p + "layout_media_width_frac", 0f);
+        layoutMediaFirst = source.getBoolean(p + "layout_media_first", false);
+        layoutMediaTop = source.getFloat(p + "layout_media_top", -1f);
+        layoutSidebarHorizontalPos = source.getFloat(p + "layout_sidebar_horizontal_pos", -1f);
+        layoutSidebarVerticalPos = source.getFloat(p + "layout_sidebar_vertical_pos", -1f);
         // The old slot model stored this key as a boolean; use a distinct
         // key so an upgrade never throws ClassCastException.
-        layoutButtonsTop = source.getFloat("layout_buttons_top_frac", -1f);
-        if (source.contains("layout_notif_w")) {
-            layoutNotifX = source.getFloat("layout_notif_x", 0f);
-            layoutNotifY = source.getFloat("layout_notif_y", 0f);
-            layoutNotifW = source.getFloat("layout_notif_w", 1f);
-            layoutNotifH = source.getFloat("layout_notif_h", 0.4f);
-            layoutTermX = source.getFloat("layout_term_x", 0f);
-            layoutTermY = source.getFloat("layout_term_y", 0.4f);
-            layoutTermW = source.getFloat("layout_term_w", 1f);
-            layoutTermH = source.getFloat("layout_term_h", 0.6f);
+        layoutButtonsTop = source.getFloat(p + "layout_buttons_top_frac", -1f);
+        if (source.contains(p + "layout_notif_w")) {
+            layoutNotifX = source.getFloat(p + "layout_notif_x", 0f);
+            layoutNotifY = source.getFloat(p + "layout_notif_y", 0f);
+            layoutNotifW = source.getFloat(p + "layout_notif_w", 1f);
+            layoutNotifH = source.getFloat(p + "layout_notif_h", 0.4f);
+            layoutTermX = source.getFloat(p + "layout_term_x", 0f);
+            layoutTermY = source.getFloat(p + "layout_term_y", 0.4f);
+            layoutTermW = source.getFloat(p + "layout_term_w", 1f);
+            layoutTermH = source.getFloat(p + "layout_term_h", 0.6f);
         } else {
             // Migrate the previous 5-unit grid to an equivalent free layout.
-            boolean bottom = source.getBoolean("layout_notifications_bottom", false);
-            int units = Math.max(1, Math.min(4, source.getInt("layout_notification_units", 2)));
+            boolean bottom = source.getBoolean(p + "layout_notifications_bottom", false);
+            int units = Math.max(1, Math.min(4, source.getInt(p + "layout_notification_units", 2)));
             float share = units / 5f;
             layoutNotifX = 0f;
             layoutNotifW = 1f;
@@ -27499,18 +27784,27 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         sanitizeManualLayout();
+        float density = getResources().getDisplayMetrics().density;
+        if (!shapeOwn)
+            startShape();
+        else if (refDensity > 0f && Math.abs(refDensity - density) > 0.01f)
+            awaitShape(); // the display is set finer or coarser now
+        else
+            refDensity = density;
     }
 
     private void loadWidgetSettings(SharedPreferences source) {
         if (source == null)
             return;
+        String p = shapeOwn ? shapePrefix : "";
         for (int i = 0; i < WIDGET_COUNT; i++) {
             widgetEnabled[i] = source.getBoolean("widget_enabled_" + WIDGET_KEYS[i], false);
             widgetPinned[i] = source.getBoolean("widget_pinned_" + WIDGET_KEYS[i], false);
-            widgetX[i] = source.getFloat("widget_x_" + WIDGET_KEYS[i], -1f);
-            widgetY[i] = source.getFloat("widget_y_" + WIDGET_KEYS[i], -1f);
-            widgetW[i] = source.getFloat("widget_w_" + WIDGET_KEYS[i], 0f);
-            widgetH[i] = source.getFloat("widget_h_" + WIDGET_KEYS[i], 0f);
+            widgetOut[i] = shapeOwn && source.getBoolean(p + "widget_out_" + WIDGET_KEYS[i], false);
+            widgetX[i] = source.getFloat(p + "widget_x_" + WIDGET_KEYS[i], -1f);
+            widgetY[i] = source.getFloat(p + "widget_y_" + WIDGET_KEYS[i], -1f);
+            widgetW[i] = source.getFloat(p + "widget_w_" + WIDGET_KEYS[i], 0f);
+            widgetH[i] = source.getFloat(p + "widget_h_" + WIDGET_KEYS[i], 0f);
         }
         widgetHideHeader = source.getBoolean("widget_hide_header", false);
         widgetHideAppNames = source.getBoolean("widget_hide_app_names", false);
@@ -27537,10 +27831,16 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < WIDGET_COUNT; i++) {
             edit.putBoolean("widget_enabled_" + WIDGET_KEYS[i], widgetEnabled[i]);
             edit.putBoolean("widget_pinned_" + WIDGET_KEYS[i], widgetPinned[i]);
-            edit.putFloat("widget_x_" + WIDGET_KEYS[i], widgetX[i]);
-            edit.putFloat("widget_y_" + WIDGET_KEYS[i], widgetY[i]);
-            edit.putFloat("widget_w_" + WIDGET_KEYS[i], widgetW[i]);
-            edit.putFloat("widget_h_" + WIDGET_KEYS[i], widgetH[i]);
+            if (shapeOwn)
+                edit.putBoolean(shapePrefix + "widget_out_" + WIDGET_KEYS[i], widgetOut[i]);
+            if (shapeOwn)
+                edit.putFloat(shapePrefix + "widget_x_" + WIDGET_KEYS[i], widgetX[i]);
+            if (shapeOwn)
+                edit.putFloat(shapePrefix + "widget_y_" + WIDGET_KEYS[i], widgetY[i]);
+            if (shapeOwn)
+                edit.putFloat(shapePrefix + "widget_w_" + WIDGET_KEYS[i], widgetW[i]);
+            if (shapeOwn)
+                edit.putFloat(shapePrefix + "widget_h_" + WIDGET_KEYS[i], widgetH[i]);
         }
         edit.putBoolean("widget_hide_header", widgetHideHeader);
         edit.putBoolean("widget_hide_app_names", widgetHideAppNames);
@@ -27572,11 +27872,369 @@ public class MainActivity extends AppCompatActivity {
         return ref <= 0f || Math.abs(now - ref) > ref * 0.3f;
     }
 
+    // ── One layout for each kind of screen ──────────────────────────────────
+
+    /** Goes before the names of the settings; empty for the screen the home was made on. */
+    private String shapePrefix = "";
+    private float refDensity = 0f;
+    /** False while the layout is made from that of the first screen, until something is moved by hand. */
+    private boolean shapeOwn = true;
+    /** The places are worked out once the home has its new size. */
+    private boolean shapePending = false;
+    private boolean shapeWasHorizontal = false;
+    private float shapeWasCross = 1f;
+    private int seenWide = 0, seenTall = 0, seenDensity = 0;
+    private int inputEdgeLeft = 0, inputEdgeRight = 0;
+    private float[] foldAt = null; // the hinge, in pixels of the window
+    private android.view.ViewTreeObserver.OnPreDrawListener shapeHook = null;
+
+    private void pickShape(SharedPreferences source) {
+        android.content.res.Configuration c = getResources().getConfiguration();
+        seenWide = c.screenWidthDp;
+        seenTall = c.screenHeightDp;
+        seenDensity = c.densityDpi;
+        String id = ScreenShape.of(c.screenWidthDp, c.screenHeightDp), first = source.getString("layout_home_shape", null);
+        if (first == null) {
+            // Until 1.43.0 the home was always upright.
+            first = id.replace("wide", "tall");
+            source.edit().putString("layout_home_shape", first).apply();
+        }
+        shapePrefix = id.equals(first) ? "" : "shape_" + id + "_";
+        shapeOwn = shapePrefix.isEmpty() || source.contains(shapePrefix + "layout_notif_w")
+                && (source.contains(shapePrefix + "layout_made") || !shapeTangled(source));
+        shapePending = false;
+    }
+
+    /** Saved before 1.47.0 from a page that was only cut in two, with widgets on top of each other. */
+    private boolean shapeTangled(SharedPreferences source) {
+        ArrayList<float[]> seen = new ArrayList<>();
+        for (String k : WIDGET_KEYS) {
+            float x = source.getFloat(shapePrefix + "widget_x_" + k, -1f), y = source.getFloat(shapePrefix + "widget_y_" + k, -1f),
+                    w = source.getFloat(shapePrefix + "widget_w_" + k, 0f), h = source.getFloat(shapePrefix + "widget_h_" + k, 0f);
+            if (!source.getBoolean("widget_enabled_" + k, false))
+                continue;
+            if (x < 0f || y < 0f)
+                return true; // never found a place there
+            for (float[] o : seen) {
+                float across = Math.min(x + w, o[0] + o[2]) - Math.max(x, o[0]), down = Math.min(y + h, o[1] + o[3]) - Math.max(y, o[1]);
+                if (across > 0f && down > 0f && across * down > 0.06f * Math.min(w * h, o[2] * o[3]))
+                    return true;
+            }
+            seen.add(new float[] { x, y, w, h });
+        }
+        return false;
+    }
+
+    /** Wide, or nearly square and large like a phone that is unfolded: the home is laid out as on a desk. */
+    private boolean deskShape() {
+        return seenWide > seenTall || seenWide >= 560 && seenTall < seenWide * 1.3f;
+    }
+
+    /** The first settings are in; now the bar, then the rest when it is measured. */
+    private void startShape() {
+        shapeWasHorizontal = layoutSidebarHorizontal;
+        shapeWasCross = getSidebarCrossFraction();
+        if (deskShape()) {
+            // The bar stands at an edge, never across the middle.
+            if (layoutSidebarHorizontal)
+                layoutSidebarAtBottom = shapeWasCross >= 0.5f;
+            else
+                layoutSidebarOnLeft = shapeWasCross < 0.5f;
+            layoutSidebarHorizontalPos = layoutSidebarVerticalPos = -1f;
+        }
+        if (seenWide > seenTall && seenTall < 480) {
+            // No height to give away.
+            if (layoutSidebarHorizontal) {
+                layoutSidebarHorizontal = false;
+                layoutSidebarOnLeft = false;
+                layoutSidebarVerticalPos = -1f;
+            }
+            layoutClockTop = layoutMediaTop = layoutButtonsTop = -1f;
+        }
+        awaitShape();
+    }
+
+    private void awaitShape() {
+        shapePending = true;
+        View root = findViewById(R.id.rootLayout);
+        if (root == null || shapeHook != null)
+            return;
+        shapeHook = new android.view.ViewTreeObserver.OnPreDrawListener() {
+            private int tries = 0;
+
+            @Override
+            public boolean onPreDraw() {
+                boolean ready = leftSidebar != null && leftSidebar.getWidth() > 0 && leftSidebar.getHeight() > 0
+                        && widgetLayer != null && widgetLayer.getWidth() > 0 && !homeSqueezed()
+                        && root.getWidth() > root.getHeight() == seenWide > seenTall;
+                // Once more after the first: the bar has its buttons then.
+                if ((!ready || tries == 0) && ++tries < 15) {
+                    root.postInvalidateOnAnimation();
+                    return false;
+                }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                shapeHook = null;
+                if (leftSidebar != null && leftSidebar.getWidth() > 0 && widgetLayer != null && widgetLayer.getWidth() > 0)
+                    settleShape();
+                else
+                    shapePending = false;
+                return false;
+            }
+        };
+        root.getViewTreeObserver().addOnPreDrawListener(shapeHook);
+    }
+
+    private void settleShape() {
+        int cw = leftSidebar.getWidth(), lw = widgetLayer.getWidth(), lh = widgetLayer.getHeight();
+        int[] safe = getLeftColumnSafeBounds(cw, leftSidebar.getHeight()), col = new int[2], layer = new int[2];
+        float ch = Math.max(1, safe[1] - safe[0]);
+        if (!shapeOwn) {
+            leftSidebar.getLocationOnScreen(col);
+            widgetLayer.getLocationOnScreen(layer);
+            float x0 = col[0] - layer[0], y0 = col[1] - layer[1] + safe[0];
+            View root = findViewById(R.id.rootLayout);
+            float small = Math.min(root.getWidth(), root.getHeight()), big = Math.max(root.getWidth(), root.getHeight());
+            float wasW = widgetRefW > 0f ? widgetRefW : small, wasH = widgetRefH > 0f ? widgetRefH : big * 0.85f;
+            float wasCw = columnRefW > 0f ? columnRefW : shapeWasHorizontal ? wasW : wasW - dpToPx(96);
+            float wasCh = columnRefH > 0f ? columnRefH : shapeWasHorizontal ? wasH - dpToPx(100) : wasH;
+            float wasX = !shapeWasHorizontal && shapeWasCross < 0.001f ? wasW - wasCw : 0f;
+            float wasY = shapeWasHorizontal && shapeWasCross < 0.001f ? wasH - wasCh
+                    : isElementVisible(ELEMENT_TOP_BAR) ? 0f : Math.max(0f, Math.min(lastStatusBarTopInset, wasH - wasCh));
+            ArrayList<float[]> cards = new ArrayList<>();
+            ArrayList<Integer> kinds = new ArrayList<>();
+            boolean desk = deskShape();
+            for (int i = 0; i < WIDGET_COUNT; i++) {
+                if (desk && widgetEnabled[i]) {
+                    cards.add(new float[4]); // where it was upright does not matter
+                    kinds.add(i);
+                } else if (widgetEnabled[i] && widgetX[i] >= 0f && widgetY[i] >= 0f && widgetW[i] > 0f && widgetH[i] > 0f) {
+                    float w = widgetW[i] * wasW / wasCw, h = Math.min(1f, widgetH[i] * wasH / wasCh);
+                    cards.add(new float[] { (widgetX[i] * wasW - wasX) / wasCw,
+                            clampFraction((widgetY[i] * wasH - wasY) / wasCh, 0f, 1f - h), w, h });
+                    kinds.add(i);
+                } else {
+                    widgetX[i] = widgetY[i] = -1f;
+                    widgetW[i] = widgetH[i] = 0f;
+                }
+            }
+            float[] shown = shownPanels(isElementVisible(ELEMENT_NOTIFICATIONS) && isElementVisible(ELEMENT_TERMINAL));
+            float[][] panels = {
+                    isElementVisible(ELEMENT_NOTIFICATIONS) ? java.util.Arrays.copyOfRange(shown, 0, 4) : null,
+                    isElementVisible(ELEMENT_TERMINAL) ? java.util.Arrays.copyOfRange(shown, 4, 8) : null };
+            float finer = refDensity > 0f ? getResources().getDisplayMetrics().density / refDensity : 1f;
+            float[] fold = null;
+            if (foldAt != null) {
+                int[] at = new int[2];
+                leftSidebar.getLocationInWindow(at);
+                fold = new float[] { (foldAt[0] - at[0]) / cw, (foldAt[1] - at[0]) / cw };
+                if (fold[0] < 0.25f || fold[1] > 0.75f)
+                    fold = null;
+            }
+            float dp = getResources().getDisplayMetrics().density;
+            if (desk) {
+                // The paper skins keep room for the shadow inside a card.
+                float air = LcdSkin.sheet(LcdSkin.active) ? 5f : 0f;
+                ScreenShape.desk(panels, cards, kinds, cw / dp, ch / dp, (LcdSkin.modern() ? 15f : 12f) - air,
+                        (seenTall >= 600 ? 18f : 14f) - 2 * air, air, fold,
+                        isElementVisible(ELEMENT_SIDEBAR));
+            } else
+                ScreenShape.arrange(panels, cards, new float[] { wasCw * finer, wasCh * finer }, new float[] { cw, ch }, fold);
+            if (panels[0] != null) {
+                layoutNotifX = panels[0][0];
+                layoutNotifY = panels[0][1];
+                layoutNotifW = panels[0][2];
+                layoutNotifH = panels[0][3];
+            }
+            if (panels[1] != null) {
+                layoutTermX = panels[1][0];
+                layoutTermY = panels[1][1];
+                layoutTermW = panels[1][2];
+                layoutTermH = panels[1][3];
+            }
+            for (int n = 0; n < cards.size(); n++) {
+                int i = kinds.get(n);
+                float[] c = cards.get(n);
+                widgetOut[i] = desk && c[0] < 0f;
+                widgetW[i] = Math.min(1f, c[2] * cw / lw);
+                widgetH[i] = Math.min(1f, c[3] * ch / lh);
+                widgetX[i] = c[0] < 0f ? -1f : clampFraction((x0 + c[0] * cw) / lw, 0f, 1f - widgetW[i]);
+                widgetY[i] = c[0] < 0f ? -1f : clampFraction((y0 + c[1] * ch) / lh, 0f, 1f - widgetH[i]);
+            }
+            sanitizeManualLayout();
+        }
+        // The parts stay the same, of another size.
+        columnRefW = cw;
+        columnRefH = ch;
+        widgetRefW = lw;
+        widgetRefH = lh;
+        refDensity = getResources().getDisplayMetrics().density;
+        shapePending = false;
+        applyHomeSidebarWeights();
+        applyWidgetRects();
+        saveSettings();
+        mainHandler.removeCallbacks(shapeAgain);
+        if (!shapeOwn)
+            mainHandler.postDelayed(shapeAgain, 700);
+    }
+
+    /** The bar got its final width a little later. */
+    private final Runnable shapeAgain = () -> {
+        if (shapeOwn || shapePending || homeSqueezed() || isBrowserActive || leftSidebar == null || !isResumed)
+            return;
+        if (Math.abs(leftSidebar.getWidth() - columnRefW) > columnRefW * 0.02f)
+            reloadShape();
+    };
+
+    private void reloadShape() {
+        loadManualLayout(prefs);
+        loadWidgetSettings(prefs);
+        applyHomeLayout();
+        applyElementVisibility();
+        updateCommandBar(etInput != null ? etInput.getText().toString().trim() : "");
+        if (layoutSidebarHorizontal) {
+            lastHorizontalChipFlowWidth = -1;
+            scheduleHorizontalChipFlow();
+        }
+        if (shapeOwn)
+            awaitShape();
+    }
+
+    /** Widgets that a low screen leaves out, because the home already shows the same beside them. */
+    private final boolean[] widgetOut = new boolean[WIDGET_COUNT];
+
+    /** From here on this kind of screen keeps what is done on it. */
+    private void ownShape() {
+        shapeOwn = true;
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.screenWidthDp == seenWide && c.screenHeightDp == seenTall && c.densityDpi == seenDensity)
+            return;
+        if (layoutEditorActive)
+            stopLayoutEditor();
+        if (c.densityDpi != seenDensity) {
+            // Every size was worked out for the other one.
+            seenDensity = c.densityDpi;
+            recreate();
+            return;
+        }
+        hideKeyboard();
+        reloadShape();
+        refitWindows();
+        if (sideScreens != null)
+            sideScreens.reshape();
+        View root = findViewById(R.id.rootLayout);
+        if (root != null)
+            ViewCompat.requestApplyInsets(root);
+    }
+
+    /** The home turns with the phone, unless it is locked the way it was. */
+    private void applyOrientation() {
+        int want = !prefs.getBoolean("lock_orientation", false) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER
+                : "landscape".equals(prefs.getString("locked_orientation", "portrait"))
+                        ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+                        : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        if (getRequestedOrientation() != want)
+            setRequestedOrientation(want);
+    }
+
+    /** Foldables and phones with two screens: nothing should lie across the hinge. */
+    private final androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> foldWatch = info -> {
+        float[] at = null;
+        for (androidx.window.layout.DisplayFeature f : info.getDisplayFeatures())
+            if (f instanceof androidx.window.layout.FoldingFeature
+                    && ((androidx.window.layout.FoldingFeature) f).isSeparating()) { // open flat it is one screen
+                androidx.window.layout.FoldingFeature fold = (androidx.window.layout.FoldingFeature) f;
+                if (fold.getOrientation() == androidx.window.layout.FoldingFeature.Orientation.VERTICAL)
+                    at = new float[] { fold.getBounds().left, fold.getBounds().right };
+            }
+        if (java.util.Arrays.equals(at, foldAt))
+            return;
+        foldAt = at;
+        if (!shapeOwn)
+            reloadShape();
+    };
+    private androidx.window.java.layout.WindowInfoTrackerCallbackAdapter foldTracker = null;
+
+    private void watchFold(boolean on) {
+        try {
+            if (foldTracker == null)
+                foldTracker = new androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(
+                        androidx.window.layout.WindowInfoTracker.getOrCreate(this));
+            if (on)
+                foldTracker.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), foldWatch);
+            else
+                foldTracker.removeWindowLayoutInfoListener(foldWatch);
+        } catch (Throwable ignored) {
+            // Not a phone that folds.
+        }
+    }
+
+    // ── Mouse and keyboard ──────────────────────────────────────────────────
+
+    private boolean rightClick = false;
+
+    /** The right button does what a long press does. */
+    private boolean rightClicked(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            rightClick = ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)
+                    && (ev.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0;
+            // On an empty place it opens the settings, like on any desktop.
+            if (rightClick && !pressLong(getWindow().getDecorView(), ev.getRawX(), ev.getRawY())
+                    && !layoutEditorActive && !hasAnyFloatingWindowOpen()
+                    && (sideScreens == null || !sideScreens.isOpen()))
+                showCustomisationPanel();
+            return rightClick;
+        }
+        boolean mine = rightClick;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+            rightClick = false;
+        return mine;
+    }
+
+    private boolean pressLong(View v, float x, float y) {
+        Rect seen = new Rect();
+        if (v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f || !v.getGlobalVisibleRect(seen)
+                || !seen.contains(Math.round(x), Math.round(y)))
+            return false;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--)
+                if (pressLong(g.getChildAt(i), x, y))
+                    return true;
+        }
+        return v.isLongClickable() && v.isEnabled() && v.performLongClick();
+    }
+
+    /** Typing on a real keyboard goes to the command line, wherever the focus is. */
+    @Override
+    public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        int c = e.getUnicodeChar();
+        if (c > 32 && (c & android.view.KeyCharacterMap.COMBINING_ACCENT) == 0 && !e.isCtrlPressed() && !e.isAltPressed()
+                && !e.isMetaPressed() && etInput != null && !layoutEditorActive && !hasAnyFloatingWindowOpen()
+                && (sideScreens == null || !sideScreens.isOpen()) && getCurrentFocus() != etInput) {
+            if (isElementVisible(ELEMENT_INPUT_BAR) && etInput.isShown()) {
+                etInput.setFocusable(true);
+                etInput.setFocusableInTouchMode(true);
+                etInput.requestFocus();
+                etInput.setCursorVisible(true);
+                etInput.append(String.valueOf((char) c));
+            } else {
+                showFloatingTerminalWindow();
+            }
+            return true;
+        }
+        return super.onKeyDown(code, e);
+    }
+
     private final Runnable layoutRefsRunnable = this::settleLayoutRefs;
 
     /** Once the home is at rest: first start, or another screen or density. */
     private void settleLayoutRefs() {
-        if (homeSqueezed() || isBrowserActive || layoutEditorActive)
+        if (homeSqueezed() || isBrowserActive || layoutEditorActive || shapePending)
             return;
         boolean changed = false;
         if (leftSidebar != null && leftSidebar.getWidth() > 0 && leftSidebar.getHeight() > 0) {
@@ -27607,6 +28265,11 @@ public class MainActivity extends AppCompatActivity {
 
     /** Before a block is moved by hand: what is seen now becomes what is stored. */
     private void rebaseLayout() {
+        ownShape();
+        rebaseRefs();
+    }
+
+    private void rebaseRefs() {
         if (homeSqueezed())
             return;
         if (leftSidebar != null && leftSidebar.getWidth() > 0 && leftSidebar.getHeight() > 0) {
@@ -27722,30 +28385,33 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void persistManualLayout(SharedPreferences.Editor edit) {
-        if (edit == null)
-            return;
-        edit.putFloat("layout_ref_w", columnRefW).putFloat("layout_ref_h", columnRefH)
-                .putFloat("widget_ref_w", widgetRefW).putFloat("widget_ref_h", widgetRefH);
-        edit.putBoolean("layout_sidebar_left", layoutSidebarOnLeft)
-                .putBoolean("layout_sidebar_horizontal", layoutSidebarHorizontal)
-                .putBoolean("layout_sidebar_bottom", layoutSidebarAtBottom)
-                .putInt("layout_horizontal_command_rows", layoutHorizontalCommandRows)
-                .putFloat("layout_notif_x", layoutNotifX)
-                .putFloat("layout_notif_y", layoutNotifY)
-                .putFloat("layout_notif_w", layoutNotifW)
-                .putFloat("layout_notif_h", layoutNotifH)
-                .putFloat("layout_term_x", layoutTermX)
-                .putFloat("layout_term_y", layoutTermY)
-                .putFloat("layout_term_w", layoutTermW)
-                .putFloat("layout_term_h", layoutTermH)
-                .putFloat("layout_clock_top", layoutClockTop)
-                .putFloat("layout_clock_width_frac", layoutClockWidth)
-                .putFloat("layout_media_width_frac", layoutMediaWidth)
-                .putBoolean("layout_media_first", layoutMediaFirst)
-                .putFloat("layout_media_top", layoutMediaTop)
-                .putFloat("layout_buttons_top_frac", layoutButtonsTop)
-                .putFloat("layout_sidebar_horizontal_pos", layoutSidebarHorizontalPos)
-                .putFloat("layout_sidebar_vertical_pos", layoutSidebarVerticalPos);
+        if (edit == null || !shapeOwn)
+            return; // made from the other layout each time
+        String p = shapePrefix;
+        if (!p.isEmpty())
+            edit.putBoolean(p + "layout_made", true);
+        edit.putFloat(p + "layout_ref_density", refDensity).putFloat(p + "layout_ref_w", columnRefW).putFloat(p + "layout_ref_h", columnRefH)
+                .putFloat(p + "widget_ref_w", widgetRefW).putFloat(p + "widget_ref_h", widgetRefH);
+        edit.putBoolean(p + "layout_sidebar_left", layoutSidebarOnLeft)
+                .putBoolean(p + "layout_sidebar_horizontal", layoutSidebarHorizontal)
+                .putBoolean(p + "layout_sidebar_bottom", layoutSidebarAtBottom)
+                .putInt(p + "layout_horizontal_command_rows", layoutHorizontalCommandRows)
+                .putFloat(p + "layout_notif_x", layoutNotifX)
+                .putFloat(p + "layout_notif_y", layoutNotifY)
+                .putFloat(p + "layout_notif_w", layoutNotifW)
+                .putFloat(p + "layout_notif_h", layoutNotifH)
+                .putFloat(p + "layout_term_x", layoutTermX)
+                .putFloat(p + "layout_term_y", layoutTermY)
+                .putFloat(p + "layout_term_w", layoutTermW)
+                .putFloat(p + "layout_term_h", layoutTermH)
+                .putFloat(p + "layout_clock_top", layoutClockTop)
+                .putFloat(p + "layout_clock_width_frac", layoutClockWidth)
+                .putFloat(p + "layout_media_width_frac", layoutMediaWidth)
+                .putBoolean(p + "layout_media_first", layoutMediaFirst)
+                .putFloat(p + "layout_media_top", layoutMediaTop)
+                .putFloat(p + "layout_buttons_top_frac", layoutButtonsTop)
+                .putFloat(p + "layout_sidebar_horizontal_pos", layoutSidebarHorizontalPos)
+                .putFloat(p + "layout_sidebar_vertical_pos", layoutSidebarVerticalPos);
     }
 
     /**
@@ -30025,7 +30691,7 @@ public class MainActivity extends AppCompatActivity {
         swatchContainer.addView(swatchPrev);
         hexRow.addView(swatchContainer);
 
-        EditText hexInput = new EditText(this);
+        EditText hexInput = new Field(this);
         hexInput.setTypeface(getLauncherTypeface());
         hexInput.setTextSize(14f);
         if (currentAlpha[0] < 255) {
@@ -30785,6 +31451,128 @@ public class MainActivity extends AppCompatActivity {
         setWeatherWidgetAnimating(isResumed && !sideCovered && !sideMoving);
     }
 
+    // The person's own picture behind the side screens; see SideBackdrop.
+    private final java.util.LinkedHashMap<String, Bitmap> sideBacks = new java.util.LinkedHashMap<>();
+    // By side: 0 left, 1 right.
+    private final String[] sideBackAsked = { "", "" }, sideBackFailed = { "", "" };
+    private final Bitmap[] sideBackFor = new Bitmap[2], sideBackShown = new Bitmap[2];
+    private final int[] sideBackBg = new int[2], sideBackText = new int[2];
+
+    /** The blurred picture, or null while it is being made and when each screen has its own background. */
+    private Bitmap sideBackdrop(final int side) {
+        final int whose = prefs == null ? 0 : SideBackdrop.whose(prefs, side);
+        if (whose == SideBackdrop.OWN)
+            return null;
+        final String photo = SideBackdrop.photo(prefs, side);
+        final String mode = launcherWallpaperMode, uri = wallpaperUri;
+        View root = findViewById(R.id.rootLayout);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        boolean laid = root != null && root.getWidth() > 0 && root.getHeight() > 0
+                && root.getWidth() > root.getHeight() == dm.widthPixels > dm.heightPixels;
+        final int w = laid ? root.getWidth() : dm.widthPixels, h = laid ? root.getHeight() : dm.heightPixels;
+        final int blur = SideBackdrop.blur(prefs, side);
+        String of = whose == SideBackdrop.PHOTO ? "photo:" + photo : currentWallpaperSignature();
+        if (of.startsWith("default:"))
+            of += customSolidBgColor + "," + isDarkMode;
+        else if (of.startsWith("dyn:")) // its light goes with the hour
+            of += System.currentTimeMillis() / 1_800_000L;
+        // The bars of the system make the screen a little lower or higher: that is the same picture.
+        final String key = of + "|" + blur + "|" + Math.round(20f * w / h);
+        Bitmap b = sideBacks.get(key);
+        if (b != null || key.equals(sideBackFailed[side]))
+            return b;
+        if (!key.equals(sideBackAsked[side])) {
+            sideBackAsked[side] = key;
+            StillBlur.run(() -> {
+                Bitmap made = null;
+                try {
+                    Bitmap src = whose == SideBackdrop.PHOTO
+                            ? photo.isEmpty() ? null : decodeSampledBitmap(Uri.parse(photo).getPath(), 720, 720)
+                            : loadWallpaperSample(mode, uri, 720);
+                    if (src != null)
+                        made = SideBackdrop.blurred(src, w, h, blur);
+                } catch (Throwable t) {
+                    android.util.Log.w("Polpo", "side background failed", t);
+                }
+                final Bitmap ready = made;
+                mainHandler.post(() -> {
+                    if (isDestroyed() || !key.equals(sideBackAsked[side]))
+                        return;
+                    sideBackAsked[side] = "";
+                    if (ready == null)
+                        sideBackFailed[side] = key;
+                    else {
+                        sideBacks.put(key, ready);
+                        if (sideBacks.size() > 4)
+                            sideBacks.remove(sideBacks.keySet().iterator().next());
+                    }
+                    if (sideScreens != null)
+                        sideScreens.rebuildSide(side);
+                    if (ready == null && settingsPanelOpen)
+                        rebuildCustomPanel();
+                });
+            });
+        }
+        return sideBackFor[side]; // the one before until the new one is there
+    }
+
+    private void setSideBackground(int side, String key, int value) {
+        prefs.edit().putInt(SideBackdrop.key(key, side), value).apply();
+        sideBackFailed[side] = "";
+        if (key.equals(SideBackdrop.KEY))
+            sideBackFor[side] = null;
+        if (sideScreens != null)
+            sideScreens.rebuildSide(side);
+        rebuildCustomPanel();
+    }
+
+    /** What lies behind the side screen that is being edited. */
+    private void addSideBackgroundSection(LinearLayout content, int divColor, int headerColor) {
+        final int side = sideEdited;
+        addPanelSection(content, side == 0 ? "BACKGROUND, LEFT SCREEN" : "BACKGROUND, RIGHT SCREEN", headerColor, divColor);
+        final int whose = SideBackdrop.whose(prefs, side);
+        LinearLayout keys = new LinearLayout(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(38));
+        lp.setMargins(dpToPx(13), dpToPx(6), dpToPx(13), dpToPx(3));
+        content.addView(keys, lp);
+        for (int i = 0; i < SideBackdrop.LABELS.length; i++) {
+            final int pick = i;
+            addMotionKey(keys, SideBackdrop.LABELS[i], i == whose, () -> {
+                // The photo again: another one.
+                if (pick == SideBackdrop.PHOTO && (whose == pick || SideBackdrop.photo(prefs, side).isEmpty()))
+                    pickPhoto(SIDE_PHOTO_REQ + side);
+                else
+                    setSideBackground(side, SideBackdrop.KEY, pick);
+            });
+        }
+        if (whose == SideBackdrop.OWN) {
+            addPanelHint(content, "The landscape, the cover of the album or the colour of the theme, as the screen has it.");
+            return;
+        }
+        landscapeSubhead(content, "Blur");
+        LinearLayout blurs = new LinearLayout(this);
+        lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(38));
+        lp.setMargins(dpToPx(13), dpToPx(3), dpToPx(13), dpToPx(3));
+        content.addView(blurs, lp);
+        for (int i = 0; i < SideBackdrop.BLURS.length; i++) {
+            final int pick = i;
+            addMotionKey(blurs, SideBackdrop.BLURS[i], i == SideBackdrop.blur(prefs, side),
+                    () -> setSideBackground(side, SideBackdrop.KEY_BLUR, pick));
+        }
+        addPanelHint(content, !sideBackFailed[side].isEmpty()
+                ? whose == SideBackdrop.PHOTO ? "The photo cannot be read any more. Tap Photo to choose another one."
+                        : "Android does not let apps read this wallpaper. Set it from Polpo, or choose a photo."
+                : whose == SideBackdrop.PHOTO ? "Your photo, blurred, behind this screen. Tap Photo again to change it."
+                        : "Your wallpaper, blurred, behind this screen.");
+    }
+
+    private void landscapeSubhead(LinearLayout content, String what) {
+        TextView t = landscapeLabel(what, false);
+        t.setGravity(Gravity.START);
+        t.setPadding(dpToPx(17), dpToPx(8), 0, dpToPx(2));
+        content.addView(t);
+    }
+
     private final class SideHost implements SideScreens.Host {
         @Override
         public SharedPreferences prefs() {
@@ -30802,8 +31590,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
-        public SideSurface surface() {
+        public SideSurface surface(int side) {
             int fill = withAlpha(floatWinCustomBgColor, 0xFF);
+            Bitmap own = sideBackdrop(side);
+            if (own != null) {
+                if (sideBackShown[side] == null || sideBackFor[side] != own || sideBackBg[side] != fill || sideBackText[side] != text()) {
+                    sideBackFor[side] = own;
+                    sideBackBg[side] = fill;
+                    sideBackText[side] = text();
+                    sideBackShown[side] = SideBackdrop.veiled(own, fill, sideBackText[side]);
+                }
+                return new SideSurface(fill, sideBackShown[side], own);
+            }
             if (glassEnabled) {
                 int glass = withAlpha(fill, GlassEffect.capAlpha);
                 return new SideSurface(glass, GlassEffect.snapshot(glass), true);
@@ -31215,6 +32013,8 @@ public class MainActivity extends AppCompatActivity {
             r.addView(mark, new LinearLayout.LayoutParams(dpToPx(22), dpToPx(22)));
             TextView t = new TextView(this);
             t.setText(SideScreens.LABELS[i]);
+            if (SideScreens.LABELS[i].indexOf(' ') < 0) // one word stays on its line
+                t.setSingleLine(true);
             t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
             t.setTypeface(getLauncherTypeface(), chosen ? Typeface.BOLD : Typeface.NORMAL);
             t.setTextColor(text);
@@ -31240,6 +32040,8 @@ public class MainActivity extends AppCompatActivity {
 
         if (sideKinds[sideEdited] != SideScreens.OFF)
             addSideStyleSection(content, sideKinds[sideEdited], divColor, headerColor);
+
+        addSideBackgroundSection(content, divColor, headerColor);
 
         addPanelSection(content, "TRANSITION", headerColor, divColor);
         final String icon = sideKinds[sideEdited] == SideScreens.OFF ? "music"
@@ -31376,12 +32178,43 @@ public class MainActivity extends AppCompatActivity {
         addPanelHint(content, SideStyles.notes(kind)[now]);
         if (kind == SideScreens.WEATHER && now == SideStyles.LANDSCAPE)
             addLandscapeSection(content, divColor, headerColor);
+        if (kind == SideScreens.CALENDAR && SideBackdrop.whose(prefs, sideEdited) == SideBackdrop.OWN)
+            addCalendarSection(content, now, divColor, headerColor);
+    }
+
+    /** The landscape of the calendar and its colours. The week has one place for each day. */
+    private void addCalendarSection(LinearLayout content, final int style, int divColor, int headerColor) {
+        addPanelSection(content, "LANDSCAPE", headerColor, divColor);
+        final int tone = SideCalendarPage.tones(prefs);
+        if (style != SideStyles.DAYS) {
+            lookSky = new int[] { 0, 0, 0, 0, 0, tone };
+            addLandscapeMenu(content, PLACES_CALENDAR, SideCalendarPage.place(prefs, style), CalendarArt.HOUR,
+                    CalendarArt.CODE, place -> setCalendarLook(SideCalendarPage.KEY_PLACE + style, place));
+            lookSky = null;
+        }
+        final boolean open = landscapeMenuOpen == PLACES_CALENDAR + 1;
+        addChoiceRow(content, "Colours", Landscape.TONES[tone], open, () -> {
+            landscapeMenuOpen = open ? 0 : PLACES_CALENDAR + 1;
+            rebuildCustomPanel();
+        });
+        if (open)
+            addChoiceKeys(content, Landscape.TONES, tone, pick -> {
+                landscapeMenuOpen = 0;
+                setCalendarLook(SideCalendarPage.KEY_TONE, pick);
+            });
+    }
+
+    private void setCalendarLook(String key, int value) {
+        prefs.edit().putInt(key, value).apply();
+        if (sideScreens != null)
+            sideScreens.rebuild(SideScreens.CALENDAR);
+        rebuildCustomPanel();
     }
 
     /** The place behind the window of the weather. */
     private void addLandscapeSection(LinearLayout content, int divColor, int headerColor) {
         addPanelSection(content, "LANDSCAPE", headerColor, divColor);
-        addLandscapeCells(content, Math.max(0, Math.min(3, prefs.getInt(Landscape.KEY, 0))), place -> {
+        addLandscapeMenu(content, PLACES_SIDE, Landscape.valid(prefs.getInt(Landscape.KEY, 0)), 17.7f, 2, place -> {
             prefs.edit().putInt(Landscape.KEY, place).apply();
             if (sideScreens != null)
                 sideScreens.rebuild(SideScreens.WEATHER);
@@ -31408,26 +32241,7 @@ public class MainActivity extends AppCompatActivity {
             }
             rebuildCustomPanel();
         };
-        LinearLayout cell = new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setPadding(dpToPx(6), dpToPx(4), dpToPx(6), dpToPx(5));
-        styleSideCell(cell, now < 0);
-        WeatherWidgetView look = new WeatherWidgetView(this);
-        look.setTypeface(getLauncherTypeface());
-        look.setColors(getEffectiveFloatingTextColor(), floatWinCustomBgColor);
-        look.setData(2, true, "18\u00b0", "Cloudy", "", "", "", "", "");
-        look.setAnimating(false);
-        look.setClickable(false);
-        look.setFocusable(false);
-        cell.addView(look, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        cell.addView(landscapeLabel("Icon", now < 0));
-        cell.setSelected(now < 0);
-        cell.setOnClickListener(v -> pick.accept(-1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                dpToPx(100));
-        lp.setMargins(dpToPx(16), dpToPx(3), dpToPx(16), dpToPx(3));
-        content.addView(cell, lp);
-        addLandscapeCells(content, now, pick);
+        addLandscapeMenu(content, PLACES_WIDGET, now, 17.7f, 2, pick);
         addPanelHint(content, now < 0 ? "A simple picture beside the words." : LANDSCAPE_HINT);
     }
 
@@ -31442,7 +32256,286 @@ public class MainActivity extends AppCompatActivity {
         return t;
     }
 
-    private void addLandscapeCells(LinearLayout content, int now, java.util.function.IntConsumer pick) {
+    // Which list of landscapes is open; one at a time, closed after a choice.
+    private static final int PLACES_SIDE = 1, PLACES_WIDGET = 2, PLACES_VIBES = 3, PLACES_CALENDAR = 30;
+    private int landscapeMenuOpen = 0;
+
+    /**
+     * The landscape in use as one row; a tap unfolds all the others.
+     *
+     * @param now  the place, or -1 for the plain picture (weather widget only)
+     * @param code the weather of the small pictures
+     */
+    private void addLandscapeMenu(LinearLayout content, final int menu, int now, float hour, int code,
+            java.util.function.IntConsumer pick) {
+        final boolean open = landscapeMenuOpen == menu;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dpToPx(6), dpToPx(6), dpToPx(12), dpToPx(6));
+        styleSideCell(row, open);
+        row.addView(now < 0 ? weatherIconLook() : landscapeLook(now, hour, code),
+                new LinearLayout.LayoutParams(dpToPx(92), dpToPx(58)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dpToPx(12), 0, dpToPx(8), 0);
+        TextView name = landscapeLabel(now < 0 ? "Icon" : Landscape.LABELS[now], true);
+        name.setGravity(Gravity.START);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f);
+        words.addView(name);
+        TextView more = landscapeLabel(open ? "Close the list" : Landscape.LABELS.length + " landscapes", false);
+        more.setGravity(Gravity.START);
+        more.setTextColor(getEffectiveSubtextColor());
+        words.addView(more);
+        row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView arrow = landscapeLabel(open ? "\u25be" : "\u25b8", true);
+        arrow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+        row.addView(arrow);
+        row.setContentDescription("Landscape: " + name.getText() + (open ? ", list open" : ", opens the list"));
+        row.setOnClickListener(v -> {
+            landscapeMenuOpen = open ? 0 : menu;
+            rebuildCustomPanel();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dpToPx(16), dpToPx(3), dpToPx(16), dpToPx(3));
+        content.addView(row, lp);
+        if (!open)
+            return;
+        final java.util.function.IntConsumer chosen = place -> {
+            landscapeMenuOpen = 0;
+            pick.accept(place);
+        };
+        if (menu == PLACES_WIDGET) {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setPadding(dpToPx(6), dpToPx(4), dpToPx(6), dpToPx(5));
+            styleSideCell(cell, now < 0);
+            cell.addView(weatherIconLook(), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            cell.addView(landscapeLabel("Icon", now < 0));
+            cell.setSelected(now < 0);
+            cell.setOnClickListener(v -> chosen.accept(-1));
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    dpToPx(100));
+            at.setMargins(dpToPx(16), dpToPx(3), dpToPx(16), dpToPx(3));
+            content.addView(cell, at);
+        }
+        addLandscapeCells(content, now, hour, code, chosen);
+    }
+
+    private View weatherIconLook() {
+        WeatherWidgetView look = new WeatherWidgetView(this);
+        look.setTypeface(getLauncherTypeface());
+        look.setColors(getEffectiveFloatingTextColor(), floatWinCustomBgColor);
+        look.setData(2, true, "18\u00b0", "Cloudy", "", "", "", "", "");
+        look.setAnimating(false);
+        look.setClickable(false);
+        look.setFocusable(false);
+        return look;
+    }
+
+    private LandscapeView landscapeLook(int place, float hour, int code) {
+        LandscapeView look = new LandscapeView(this, floatWinCustomBgColor, getEffectiveFloatingTextColor(),
+                getEffectiveAccentColor(), uiCorner(8)).mood(place, code, hour);
+        return lookSky != null ? look.sky(lookSky[5], lookSky[3], lookSky[4]) : look;
+    }
+
+    /** While the menu of Vibes is built: its choices, for the small pictures. */
+    private int[] lookSky = null;
+
+    // ── Vibes: a landscape with a weather of one's own ──────────────────────
+
+    private static final String KEY_VIBES_PLACE = "widget_vibes_place", KEY_VIBES_SKY = "widget_vibes_sky",
+            KEY_VIBES_LIGHT = "widget_vibes_light";
+    private static final String[] VIBES_SKIES = { "Clear", "Some clouds", "Cloudy", "Fog", "Drizzle", "Rain", "Storm", "Snow",
+            "Hail", "Freezing rain" };
+    /** The same skies as weather codes. */
+    private static final int[] VIBES_CODES = { 0, 2, 3, 45, 51, 65, 95, 73, 96, 66 };
+    private static final String[] VIBES_LIGHTS = { "Right now", "Dawn", "Day", "Sunset", "Night" };
+    private static final float[] VIBES_HOURS = { -1f, 7.7f, 11f, 18.1f, 22.5f };
+
+    private int vibes(String key, int most, int first) {
+        return prefs == null ? first : Math.max(0, Math.min(most - 1, prefs.getInt(key, first)));
+    }
+
+    /** What can be chosen, in the order of the keys on the widget. */
+    private static final String[] VIBES_KEYS = { KEY_VIBES_PLACE, KEY_VIBES_SKY, KEY_VIBES_LIGHT, "widget_vibes_heaven",
+            "widget_vibes_orb", "widget_vibes_tone" };
+    private static final String[] VIBES_NAMES = { "Place", "Weather", "Time of day", "Sky", "Sun, moon and planets", "Colours" };
+    private static final String[][] VIBES_VALUES = { Landscape.LABELS, VIBES_SKIES, VIBES_LIGHTS, Landscape.HEAVENS,
+            Landscape.ORBS, Landscape.TONES };
+
+    private int[] vibesNow() {
+        int[] now = new int[VIBES_KEYS.length];
+        for (int i = 0; i < now.length; i++)
+            now[i] = vibes(VIBES_KEYS[i], VIBES_VALUES[i].length, i == 0 ? Landscape.LAKE : 0);
+        return now;
+    }
+
+    private void setVibes(String key, int value) {
+        prefs.edit().putInt(key, value).apply();
+        refreshVibesWidget();
+        if (customPanelWindow != null && customPanelTab == CUSTOM_TAB_WIDGETS)
+            rebuildCustomPanel();
+    }
+
+    private void addVibesSection(LinearLayout content, int divColor, int headerColor) {
+        addPanelSection(content, "VIBES", headerColor, divColor);
+        final int[] now = vibesNow();
+        lookSky = now;
+        addLandscapeMenu(content, PLACES_VIBES, now[0], now[2] == 0 ? 17.7f : VIBES_HOURS[now[2]], VIBES_CODES[now[1]],
+                place -> setVibes(KEY_VIBES_PLACE, place));
+        lookSky = null;
+        for (int i = 1; i < VIBES_KEYS.length; i++)
+            addVibesMenu(content, i, now[i]);
+        addPanelHint(content, "A moving landscape with the weather and the sky you like, whatever the real ones are."
+                + " Tap the widget to change them right there.");
+    }
+
+    /** One choice as a row; a tap unfolds its values. */
+    private void addVibesMenu(LinearLayout content, final int which, int now) {
+        final int menu = PLACES_VIBES + which;
+        final boolean open = landscapeMenuOpen == menu;
+        addChoiceRow(content, VIBES_NAMES[which], VIBES_VALUES[which][now], open, () -> {
+            landscapeMenuOpen = open ? 0 : menu;
+            rebuildCustomPanel();
+        });
+        if (open)
+            addChoiceKeys(content, VIBES_VALUES[which], now, pick -> {
+                landscapeMenuOpen = 0;
+                setVibes(VIBES_KEYS[which], pick);
+            });
+    }
+
+    private void addChoiceRow(LinearLayout content, String what, String now, boolean open, Runnable tap) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dpToPx(14), 0, dpToPx(12), 0);
+        styleSideCell(row, open);
+        TextView name = landscapeLabel(what, false);
+        name.setGravity(Gravity.START);
+        name.setPadding(0, 0, 0, 0);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView value = landscapeLabel(now, true);
+        value.setPadding(dpToPx(8), 0, dpToPx(10), 0);
+        row.addView(value);
+        TextView arrow = landscapeLabel(open ? "\u25be" : "\u25b8", true);
+        arrow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+        row.addView(arrow);
+        row.setContentDescription(what + ": " + now + (open ? ", list open" : ", opens the list"));
+        row.setOnClickListener(v -> tap.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(46));
+        lp.setMargins(dpToPx(16), dpToPx(3), dpToPx(16), dpToPx(3));
+        content.addView(row, lp);
+    }
+
+    private void addChoiceKeys(LinearLayout content, String[] names, int now, java.util.function.IntConsumer choose) {
+        LinearLayout row = null;
+        for (int i = 0; i < names.length; i++) {
+            final int pick = i;
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        dpToPx(38));
+                lp.setMargins(dpToPx(13), dpToPx(3), dpToPx(13), dpToPx(3));
+                content.addView(row, lp);
+            }
+            addMotionKey(row, names[i], i == now, () -> choose.accept(pick));
+        }
+        if (names.length % 2 != 0) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
+            lp.setMargins(dpToPx(3), 0, dpToPx(3), 0);
+            row.addView(new View(this), lp);
+        }
+    }
+
+    private void buildVibesWidgetContent(FrameLayout content) {
+        final LandscapeView land = new LandscapeView(this, floatWinCustomBgColor, getEffectiveFloatingTextColor(),
+                getEffectiveAccentColor(), 0f);
+        land.setTag("widget_vibes");
+        content.addView(land, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        final WrapLinearLayout keys = new WrapLinearLayout(this);
+        keys.setTag("vibes_keys");
+        keys.setPadding(dpToPx(6), 0, dpToPx(6), dpToPx(6));
+        keys.setVisibility(View.GONE);
+        // Clear of the resize corner on the right.
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.rightMargin = dpToPx(26);
+        content.addView(keys, lp);
+        final Runnable hide = () -> keys.animate().alpha(0f).setDuration(220)
+                .withEndAction(() -> keys.setVisibility(View.GONE)).start();
+        for (int i = 0; i < VIBES_KEYS.length; i++) {
+            final int which = i;
+            TextView t = new TextView(this);
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(dpToPx(10), dpToPx(7), dpToPx(10), dpToPx(7));
+            t.setOnClickListener(v -> {
+                keys.removeCallbacks(hide);
+                keys.postDelayed(hide, 5_000L);
+                setVibes(VIBES_KEYS[which], (vibesNow()[which] + 1) % VIBES_VALUES[which].length);
+            });
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            at.setMargins(0, dpToPx(4), dpToPx(5), 0);
+            keys.addView(t, at);
+        }
+        land.setOnClickListener(v -> {
+            keys.removeCallbacks(hide);
+            keys.animate().cancel();
+            if (keys.getVisibility() == View.VISIBLE) {
+                hide.run();
+                return;
+            }
+            keys.setAlpha(0f);
+            keys.setVisibility(View.VISIBLE);
+            keys.animate().alpha(1f).setDuration(140).withEndAction(null).start();
+            keys.postDelayed(hide, 5_000L);
+        });
+        dressVibes(land, keys);
+    }
+
+    private void dressVibes(LandscapeView land, ViewGroup keys) {
+        float inner = Math.max(0, widgetCornerRadiusPx() - widgetBorderPx());
+        int bg = LcdSkin.on() ? LcdSkin.paper() : floatWinCustomBgColor;
+        int ink = LcdSkin.on() ? LcdSkin.ink() : getEffectiveFloatingTextColor();
+        land.dress(bg, ink, getEffectiveAccentColor(), inner, !bareWidgets());
+        final int[] at = vibesNow();
+        land.sky(at[5], at[3], at[4]);
+        JSONObject daily = weatherJson == null ? null : weatherJson.optJSONObject("daily");
+        land.mood(at[0], VIBES_CODES[at[1]], VIBES_HOURS[at[2]], hourOfDay(daily, "sunrise"), hourOfDay(daily, "sunset"));
+        land.setContentDescription("Vibes: " + Landscape.LABELS[at[0]] + ", " + VIBES_SKIES[at[1]] + ", "
+                + VIBES_LIGHTS[at[2]] + ". Tap to change");
+        land.move(isResumed && !sideCovered && !sideMoving);
+        for (int i = 0; i < keys.getChildCount(); i++) {
+            TextView t = (TextView) keys.getChildAt(i);
+            t.setText(VIBES_VALUES[i][at[i]]);
+            t.setContentDescription(VIBES_NAMES[i] + ": " + VIBES_VALUES[i][at[i]] + ". Tap for the next one");
+            t.setTypeface(getLauncherTypeface(), Typeface.BOLD);
+            t.setTextColor(ink | 0xFF000000);
+            t.setTag(R.id.tag_fixed_text_color, ink | 0xFF000000);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(withAlpha(bg, 0xD8));
+            g.setCornerRadius(uiCorner(10));
+            t.setBackground(g);
+        }
+    }
+
+    private LandscapeView vibesWidgetLand() {
+        View card = widgetCards.get(WIDGET_VIBES), v = card == null ? null : card.findViewWithTag("widget_vibes");
+        return v instanceof LandscapeView ? (LandscapeView) v : null;
+    }
+
+    private void refreshVibesWidget() {
+        LandscapeView land = vibesWidgetLand();
+        if (land != null)
+            dressVibes(land, (ViewGroup) ((ViewGroup) land.getParent()).findViewWithTag("vibes_keys"));
+    }
+
+    private void addLandscapeCells(LinearLayout content, int now, float hour, int code,
+            java.util.function.IntConsumer pick) {
         LinearLayout row = null;
         for (int i = 0; i < Landscape.LABELS.length; i++) {
             final int place = i;
@@ -31457,9 +32550,7 @@ public class MainActivity extends AppCompatActivity {
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setPadding(dpToPx(6), dpToPx(6), dpToPx(6), dpToPx(5));
             styleSideCell(cell, i == now);
-            LandscapeView look = new LandscapeView(this, floatWinCustomBgColor, getEffectiveFloatingTextColor(),
-                    getEffectiveAccentColor(), uiCorner(8)).still(i, 17.7f, Landscape.PARTLY);
-            cell.addView(look, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            cell.addView(landscapeLook(i, hour, code), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             cell.addView(landscapeLabel(Landscape.LABELS[i], i == now));
             cell.setSelected(i == now);
             cell.setOnClickListener(v -> pick.accept(place));
@@ -32443,7 +33534,7 @@ public class MainActivity extends AppCompatActivity {
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        EditText input = new EditText(this);
+        EditText input = new Field(this);
         input.setText(initial);
         input.setSelection(input.getText().length());
         input.setSingleLine(true);
@@ -33199,6 +34290,9 @@ public class MainActivity extends AppCompatActivity {
         if (ivWallpaper == null)
             return;
         maybeAutoRegenerateWallpaperTheme();
+        for (int side = 0; side < 2 && sideScreens != null && prefs != null; side++)
+            if (SideBackdrop.whose(prefs, side) == SideBackdrop.WALLPAPER)
+                sideBackdrop(side); // the side screens take the new one when it is ready
         if (LcdSkin.on()) {
             // The LCD glass covers the whole screen: the wallpaper is kept
             // but neither decoded nor animated underneath.
@@ -33670,6 +34764,10 @@ public class MainActivity extends AppCompatActivity {
 
     /** Worker thread: a small frame of the current wallpaper. */
     private Bitmap loadWallpaperSample(String mode, String uri) {
+        return loadWallpaperSample(mode, uri, 160);
+    }
+
+    private Bitmap loadWallpaperSample(String mode, String uri, int size) {
         if (isDynamicWallpaperMode(mode)) {
             try {
                 DynamicWallpaperRenderer r = new DynamicWallpaperRenderer(getApplicationContext());
@@ -33690,16 +34788,16 @@ public class MainActivity extends AppCompatActivity {
         if ("custom".equals(uri) && prefs.getBoolean("wallpaper_is_video", false)) {
             // Video: the first frame.
             String path = currentVideoWallpaperPath();
-            return path != null ? extractVideoFrame(path, 0, 160, 160) : null;
+            return path != null ? extractVideoFrame(path, 0, size, size) : null;
         }
         String raw = prefs.getString("wallpaper_uri_raw", null);
         if ("custom".equals(uri) && raw != null && !raw.isEmpty()) {
             try {
                 Uri u = Uri.parse(raw);
                 if ("file".equals(u.getScheme()) && u.getPath() != null)
-                    return decodeSampledBitmap(u.getPath(), 160, 160);
+                    return decodeSampledBitmap(u.getPath(), size, size);
                 BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inSampleSize = 8;
+                o.inSampleSize = size > 160 ? 2 : 8;
                 try (java.io.InputStream is = getContentResolver().openInputStream(u)) {
                     return is != null ? BitmapFactory.decodeStream(is, null, o) : null;
                 }
@@ -33711,8 +34809,9 @@ public class MainActivity extends AppCompatActivity {
             Drawable d = WallpaperManager.getInstance(this).getDrawable();
             if (d instanceof BitmapDrawable && ((BitmapDrawable) d).getBitmap() != null) {
                 Bitmap src = ((BitmapDrawable) d).getBitmap();
-                return Bitmap.createScaledBitmap(src, 96,
-                        Math.max(1, 96 * src.getHeight() / Math.max(1, src.getWidth())), true);
+                int w = size > 160 ? Math.min(size, src.getWidth()) : 96;
+                return Bitmap.createScaledBitmap(src, w,
+                        Math.max(1, w * src.getHeight() / Math.max(1, src.getWidth())), true);
             }
         } catch (Throwable ignored) {
         }
@@ -34714,9 +35813,12 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == WIDGET_PHOTO_REQ) {
+        if (requestCode == WIDGET_PHOTO_REQ || requestCode == SIDE_PHOTO_REQ || requestCode == SIDE_PHOTO_REQ + 1) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                importWidgetPhoto(data.getData());
+                if (requestCode != WIDGET_PHOTO_REQ)
+                    importSidePhoto(data.getData(), requestCode - SIDE_PHOTO_REQ);
+                else
+                    importWidgetPhoto(data.getData());
             }
             return;
         }
@@ -35504,6 +36606,9 @@ public class MainActivity extends AppCompatActivity {
                 CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
                 cameraProvider.unbindAll();
                 cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalysis);
+                cameraView = preview;
+                cameraReader = imageAnalysis;
+                turnCamera();
 
             } catch (Exception e) {
                 printError("Camera error: " + e.getMessage());
@@ -36377,7 +37482,7 @@ public class MainActivity extends AppCompatActivity {
     /** Short glyph shown next to each widget title. */
     private static final String[] WIDGET_GLYPHS = {
             "\u266B", "\u25A3", "\u25A6", "\u25F7", "\u2211", "\u2316", "\u2605",
-            "\u25D4", "\u2630", "\u25A4", "\u263C", "\u270E" };
+            "\u25D4", "\u2630", "\u25A4", "\u263C", "\u270E", "\u2248" };
 
     /** No title bar in sight: by choice, or because the painted skins show it only while editing. */
     private boolean bareWidgets() {
@@ -36391,6 +37496,7 @@ public class MainActivity extends AppCompatActivity {
         if (type == WIDGET_FAV_APPS)
             return true;
         return LcdSkin.active == LcdSkin.ANALOG && type != WIDGET_CLOCK && type != WIDGET_WEATHER
+                && type != WIDGET_VIBES
                 && type != WIDGET_PHOTO && type != WIDGET_MAPS;
     }
 
@@ -36693,11 +37799,12 @@ public class MainActivity extends AppCompatActivity {
                 FrameLayout.LayoutParams.MATCH_PARENT);
         // Edge-to-edge widgets (photo, map, weather scene) fill the card;
         // the others keep a little breathing room for the resize mark.
-        boolean edgeToEdge = type == WIDGET_MAPS || type == WIDGET_PHOTO || type == WIDGET_WEATHER;
+        boolean edgeToEdge = type == WIDGET_MAPS || type == WIDGET_PHOTO || type == WIDGET_WEATHER
+                || type == WIDGET_VIBES;
         if (painted) {
             // The builders leave their own margins.
             contentLp.setMargins(0, 0, 0, 0);
-        } else if (type == WIDGET_WEATHER) {
+        } else if (type == WIDGET_WEATHER || type == WIDGET_VIBES) {
             // The scene sits inside the window border and follows its corners.
             int border = widgetBorderPx();
             contentLp.topMargin = bare ? border : headerH + dpToPx(1);
@@ -37203,15 +38310,15 @@ public class MainActivity extends AppCompatActivity {
         if (type < 0 || type >= WIDGET_COUNT)
             return;
         if (widgetW[type] <= 0f)
-            widgetW[type] = WIDGET_DEFAULT_SIZES[type][0];
+            widgetW[type] = defaultWidgetSize(type, 0);
         if (widgetH[type] <= 0f)
-            widgetH[type] = WIDGET_DEFAULT_SIZES[type][1];
-        float minW = 0.18f;
-        float minH = 0.10f;
+            widgetH[type] = defaultWidgetSize(type, 1);
+        float minW = 0f;
+        float minH = 0f;
         if (widgetLayer != null && widgetLayer.getWidth() > 0
                 && widgetLayer.getHeight() > 0) {
-            minW = Math.max(minW, dpToPx(80) / widgetSpanW());
-            minH = Math.max(minH, dpToPx(50) / widgetSpanH());
+            minW = Math.min(1f, dpToPx(80) / widgetSpanW());
+            minH = Math.min(1f, dpToPx(50) / widgetSpanH());
         }
         widgetW[type] = clampFraction(widgetW[type], minW, 1f);
         widgetH[type] = clampFraction(widgetH[type], minH, 1f);
@@ -37219,8 +38326,20 @@ public class MainActivity extends AppCompatActivity {
         widgetY[type] = clampFraction(widgetY[type], 0f, 1f - widgetH[type]);
     }
 
+    /** Made for a phone: on a larger or lower screen a widget keeps about its size. */
+    private float defaultWidgetSize(int type, int axis) {
+        float part = WIDGET_DEFAULT_SIZES[type][axis];
+        int px = widgetLayer == null ? 0 : axis == 0 ? widgetLayer.getWidth() : widgetLayer.getHeight();
+        if (px <= 0 || homeSqueezed())
+            return part;
+        float dp = px / getResources().getDisplayMetrics().density;
+        if (axis == 0)
+            return dp > 480f ? part * 440f / dp : part;
+        return dp > 860f ? part * 860f / dp : dp < 520f ? Math.min(0.92f, part * 560f / dp) : part;
+    }
+
     private void applyWidgetRects() {
-        if (widgetLayer == null || widgetCards.isEmpty())
+        if (widgetLayer == null || widgetCards.isEmpty() || shapePending)
             return;
         int lw = widgetLayer.getWidth();
         int lh = widgetLayer.getHeight();
@@ -37244,16 +38363,20 @@ public class MainActivity extends AppCompatActivity {
             View card = entry.getValue();
             if (card == null)
                 continue;
+            if (widgetOut[type]) {
+                card.setVisibility(View.GONE);
+                continue;
+            }
             if (widgetW[type] <= 0f)
-                widgetW[type] = WIDGET_DEFAULT_SIZES[type][0];
+                widgetW[type] = defaultWidgetSize(type, 0);
             if (widgetH[type] <= 0f)
-                widgetH[type] = WIDGET_DEFAULT_SIZES[type][1];
+                widgetH[type] = defaultWidgetSize(type, 1);
             if (widgetX[type] < 0f || widgetY[type] < 0f) {
                 if (squeezed) {
                     card.setVisibility(View.INVISIBLE);
                     continue; // placed when the keyboard is gone
                 }
-                rebaseLayout();
+                rebaseRefs();
                 rw = lw;
                 rh = lh;
                 autoPlaceWidget(type);
@@ -37291,10 +38414,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         int lw = widgetLayer != null ? Math.max(1, widgetLayer.getWidth()) : 1;
         int lh = widgetLayer != null ? Math.max(1, widgetLayer.getHeight()) : 1;
-        float minW = Math.max(0.18f, dpToPx(80) / (float) lw);
-        float minH = Math.max(0.10f, dpToPx(50) / (float) lh);
-        float w = widgetW[type] > 0f ? widgetW[type] : WIDGET_DEFAULT_SIZES[type][0];
-        float h = widgetH[type] > 0f ? widgetH[type] : WIDGET_DEFAULT_SIZES[type][1];
+        float minW = Math.min(1f, dpToPx(80) / (float) lw);
+        float minH = Math.min(1f, dpToPx(50) / (float) lh);
+        float w = widgetW[type] > 0f ? widgetW[type] : defaultWidgetSize(type, 0);
+        float h = widgetH[type] > 0f ? widgetH[type] : defaultWidgetSize(type, 1);
         w = clampFraction(w, minW, 1f);
         h = clampFraction(h, minH, 1f);
 
@@ -37594,6 +38717,9 @@ public class MainActivity extends AppCompatActivity {
             case WIDGET_NOTES:
                 buildNotesWidgetContent(content);
                 break;
+            case WIDGET_VIBES:
+                buildVibesWidgetContent(content);
+                break;
         }
     }
 
@@ -37641,11 +38767,32 @@ public class MainActivity extends AppCompatActivity {
             box.setPadding(dpToPx(13), dpToPx(4), dpToPx(13), dpToPx(4));
         } else {
             col.setPadding(m, dpToPx(15), m, dpToPx(10));
+            View head = col.getChildCount() > 0 ? col.getChildAt(0) : null;
+            whenLow(col, 130f, low -> {
+                col.setPadding(m, dpToPx(low ? 5 : 15), m, dpToPx(low ? 3 : 10));
+                if (head != null) {
+                    LinearLayout.LayoutParams hp = (LinearLayout.LayoutParams) head.getLayoutParams();
+                    hp.bottomMargin = dpToPx(low ? 2 : paper ? 8 : 9);
+                    head.setLayoutParams(hp);
+                }
+            });
         }
         col.addView(box, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         content.addView(col, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         return box;
+    }
+
+    /** Tells a widget when it becomes lower than this, so that margins go before content does, and when it is no more. */
+    private void whenLow(View v, float dp, java.util.function.Consumer<Boolean> then) {
+        final boolean[] was = { false };
+        v.addOnLayoutChangeListener((w, l, t, rr, b, ol, ot, or, ob) -> {
+            boolean low = b - t > 0 && b - t < dp * getResources().getDisplayMetrics().density;
+            if (b - t <= 0 || low == was[0])
+                return;
+            was[0] = low;
+            w.post(() -> then.accept(low));
+        });
     }
 
     /** Row of a list in a modern widget: a fine rule below, a tint while pressed. */
@@ -37760,6 +38907,12 @@ public class MainActivity extends AppCompatActivity {
                     Math.max(1, Math.round(LcdSkin.dp(0.75f))));
             rp.topMargin = dpToPx(8);
             col.addView(rule, rp);
+            whenLow(col, 112f, low -> rule.setVisibility(low ? View.GONE : View.VISIBLE));
+        }
+        if (!analog) {
+            whenLow(col, 112f, low -> col.setPadding(col.getPaddingLeft(), dpToPx(low ? 5 : 14),
+                    col.getPaddingRight(), dpToPx(!low ? 14 : paper ? 2 : 6)));
+            whenLow(info, 44f, low -> artist.setVisibility(low ? View.GONE : View.VISIBLE));
         }
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(glass ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
@@ -38082,6 +39235,12 @@ public class MainActivity extends AppCompatActivity {
         if (w <= 0 || h <= 0)
             return;
         boolean tall = h >= w * 0.8f && h >= dpToPx(120);
+        // One whole line says more than two halves.
+        boolean oneLine = h < dpToPx(38);
+        if (labels.getChildCount() > 1) {
+            ((TextView) labels.getChildAt(0)).setMaxLines(oneLine || !tall && h < dpToPx(54) ? 1 : 2);
+            labels.getChildAt(1).setVisibility(oneLine ? View.GONE : View.VISIBLE);
+        }
         int side;
         if (tall) {
             side = Math.min(w - dpToPx(8), h - dpToPx(48));
@@ -38565,6 +39724,10 @@ public class MainActivity extends AppCompatActivity {
      * versions, and the document picker only as a last resort.
      */
     private void pickWidgetPhoto() {
+        pickPhoto(WIDGET_PHOTO_REQ);
+    }
+
+    private void pickPhoto(int request) {
         Intent[] attempts;
         if (Build.VERSION.SDK_INT >= 33) {
             Intent picker = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
@@ -38584,7 +39747,7 @@ public class MainActivity extends AppCompatActivity {
         all.add(documents);
         for (Intent intent : all) {
             try {
-                startActivityForResult(intent, WIDGET_PHOTO_REQ);
+                startActivityForResult(intent, request);
                 return;
             } catch (Exception ignored) {
             }
@@ -38599,6 +39762,35 @@ public class MainActivity extends AppCompatActivity {
      * baking the orientation fixes photos that used to appear rotated.
      */
     private void importWidgetPhoto(final Uri uri) {
+        importPhoto(uri, "widget_photo_", 2400, result -> {
+            widgetPhotoUri = result;
+            widgetPhotoBitmap = null;
+            widgetPhotoBitmapUri = "";
+            widgetPhotoZoom = 1f;
+            widgetPhotoFocusX = 0.5f;
+            widgetPhotoFocusY = 0.5f;
+            if (!widgetEnabled[WIDGET_PHOTO]) {
+                widgetEnabled[WIDGET_PHOTO] = true;
+                renderWidgets();
+            }
+            saveSettings();
+            refreshWidgetContents();
+            if (customPanelWindow != null)
+                rebuildCustomPanel();
+        });
+    }
+
+    /** The picture behind the side screens; it is only ever shown blurred. */
+    private void importSidePhoto(Uri uri, final int side) {
+        importPhoto(uri, side == 0 ? "side_photo_left_" : "side_photo_right_", 1280, result -> {
+            prefs.edit().putString(SideBackdrop.key(SideBackdrop.KEY_PHOTO, side), result).apply();
+            setSideBackground(side, SideBackdrop.KEY, SideBackdrop.PHOTO);
+        });
+    }
+
+    /** @param prefix of the private copy; older ones with it are removed */
+    private void importPhoto(final Uri uri, final String prefix, final int most,
+            final java.util.function.Consumer<String> then) {
         importExecutor.execute(() -> {
             String stored = null;
             try {
@@ -38609,7 +39801,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 int sample = 1;
                 int longest = Math.max(bounds.outWidth, bounds.outHeight);
-                while (longest / sample > 2400)
+                while (longest / sample > most)
                     sample *= 2;
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inSampleSize = sample;
@@ -38628,7 +39820,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     bmp = applyExifOrientation(bmp, orientation);
                     java.io.File file = new java.io.File(getFilesDir(),
-                            "widget_photo_" + System.currentTimeMillis() + ".jpg");
+                            prefix + System.currentTimeMillis() + ".jpg");
                     try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
                         bmp.compress(Bitmap.CompressFormat.JPEG, 92, out);
                     }
@@ -38636,7 +39828,7 @@ public class MainActivity extends AppCompatActivity {
                     java.io.File[] old = getFilesDir().listFiles();
                     if (old != null)
                         for (java.io.File f : old)
-                            if (f.getName().startsWith("widget_photo_") && !f.equals(file))
+                            if (f.getName().startsWith(prefix) && !f.equals(file))
                                 f.delete();
                     stored = Uri.fromFile(file).toString();
                 }
@@ -38648,20 +39840,7 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, "Could not load that photo", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                widgetPhotoUri = result;
-                widgetPhotoBitmap = null;
-                widgetPhotoBitmapUri = "";
-                widgetPhotoZoom = 1f;
-                widgetPhotoFocusX = 0.5f;
-                widgetPhotoFocusY = 0.5f;
-                if (!widgetEnabled[WIDGET_PHOTO]) {
-                    widgetEnabled[WIDGET_PHOTO] = true;
-                    renderWidgets();
-                }
-                saveSettings();
-                refreshWidgetContents();
-                if (customPanelWindow != null)
-                    rebuildCustomPanel();
+                then.accept(result);
             });
         });
     }
@@ -39034,6 +40213,11 @@ public class MainActivity extends AppCompatActivity {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         TextView start = widgetButton("Start", "stopwatch_start", true);
         TextView reset = widgetButton("Reset", "stopwatch_reset", false);
+        for (TextView b : new TextView[] { start, reset }) {
+            b.setPadding(dpToPx(3), 0, dpToPx(3), 0);
+            b.setMaxLines(1); // whole words, also on a narrow card
+            b.setAutoSizeTextTypeUniformWithConfiguration(7, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0,
                 dpToPx(LcdSkin.painted(LcdSkin.active) ? 34 : 30), 1f);
         blp.setMargins(LcdSkin.painted(LcdSkin.active) ? 0 : dpToPx(3), dpToPx(LcdSkin.painted(LcdSkin.active) ? 6 : 2), dpToPx(3), dpToPx(2));
@@ -39152,6 +40336,15 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(modern ? 60 : 44));
         displayLp.setMargins(sunk ? 0 : dpToPx(2), 0, sunk ? 0 : dpToPx(2), dpToPx(modern ? 6 : 3));
         root.addView(screen, displayLp);
+        if (modern && !sunk)
+            whenLow(root, 210f, low -> {
+                root.setPadding(root.getPaddingLeft(), dpToPx(low ? 2 : 8), root.getPaddingRight(), dpToPx(low ? 3 : 12));
+                displayLp.height = dpToPx(low ? 30 : 60);
+                displayLp.bottomMargin = dpToPx(low ? 2 : 6);
+                screen.setLayoutParams(displayLp);
+                expr.setVisibility(low ? View.GONE : View.VISIBLE);
+                display.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, low ? 19f : 28f);
+            });
 
         String[][] rows = {
                 { "C", "⌫", "÷", "×" },
@@ -39182,6 +40375,17 @@ public class MainActivity extends AppCompatActivity {
                 button.setOnClickListener(v -> onCalculatorKey(key));
             }
         }
+        whenLow(root, 190f, low -> {
+            for (int r = 1; r < root.getChildCount(); r++)
+                for (int c = 0; c < ((ViewGroup) root.getChildAt(r)).getChildCount(); c++) {
+                    View k = ((ViewGroup) root.getChildAt(r)).getChildAt(c);
+                    ((TextView) k).setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                            "C".contentEquals(((TextView) k).getText()) || "⌫".contentEquals(((TextView) k).getText()) ? low ? 9f : 11f : low ? 11f : 14f);
+                    ((LinearLayout.LayoutParams) k.getLayoutParams()).topMargin = dpToPx(low ? 1 : 2);
+                    ((LinearLayout.LayoutParams) k.getLayoutParams()).bottomMargin = dpToPx(low ? 1 : 2);
+                    k.requestLayout();
+                }
+        });
         content.addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     }
@@ -39774,6 +40978,7 @@ public class MainActivity extends AppCompatActivity {
         refreshSidebarWidget(false);
         refreshNotificationsWidget(false);
         refreshWeatherWidget();
+        refreshVibesWidget();
         if (widgetIsEmpty(WIDGET_FAV_APPS, "fav_apps_list"))
             refreshFavouriteAppsWidget();
         // The notes of today show the hour, the others the day.
@@ -39801,6 +41006,7 @@ public class MainActivity extends AppCompatActivity {
         refreshSidebarWidget(false);
         refreshNotificationsWidget(true);
         refreshWeatherWidget();
+        refreshVibesWidget();
         refreshNotesWidget();
     }
 
@@ -39957,7 +41163,8 @@ public class MainActivity extends AppCompatActivity {
 
     /** The landscape of the widget, or -1 for the picture beside the words. */
     private int weatherWidgetPlace() {
-        return prefs == null ? -1 : Math.max(-1, Math.min(3, prefs.getInt(KEY_WEATHER_WIDGET_PLACE, -1)));
+        int place = prefs == null ? -1 : prefs.getInt(KEY_WEATHER_WIDGET_PLACE, -1);
+        return place < 0 ? -1 : Landscape.valid(place);
     }
 
     private LandscapeView weatherWidgetLand(View view) {
@@ -40077,6 +41284,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setWeatherWidgetAnimating(boolean animating) {
+        LandscapeView vibes = vibesWidgetLand();
+        if (vibes != null)
+            vibes.move(animating);
         WeatherWidgetView view = findWeatherWidgetView();
         if (view != null)
             view.setAnimating(animating);
@@ -40430,7 +41640,8 @@ public class MainActivity extends AppCompatActivity {
             "The sidebar command buttons, all the same size",
             "Live list of your notifications: tap to open, swipe to dismiss",
             "Animated sky with live conditions, refreshed every 15 minutes",
-            "Your notes at a glance: tap one to edit it, + to write a new one" };
+            "Your notes at a glance: tap one to edit it, + to write a new one",
+            "A moving landscape with the weather you choose" };
 
     private void openWidgetSettings(boolean expandFavourites) {
         if (expandFavourites)
@@ -40544,6 +41755,7 @@ public class MainActivity extends AppCompatActivity {
         addPanelHint(content, "Long-press the Clock widget to switch between digital and analog.");
 
         addWeatherWidgetSection(content, divColor, headerColor);
+        addVibesSection(content, divColor, headerColor);
 
         addPanelSection(content, "ARRANGE", headerColor, divColor);
         addPanelRow(content, "  \u25b6  Open the layout editor", textClr, rowHover, this::startLayoutEditor);
@@ -40553,8 +41765,8 @@ public class MainActivity extends AppCompatActivity {
                     continue;
                 widgetX[i] = -1f;
                 widgetY[i] = -1f;
-                widgetW[i] = WIDGET_DEFAULT_SIZES[i][0];
-                widgetH[i] = WIDGET_DEFAULT_SIZES[i][1];
+                widgetW[i] = defaultWidgetSize(i, 0);
+                widgetH[i] = defaultWidgetSize(i, 1);
             }
             saveSettings();
             renderWidgets();
@@ -40633,16 +41845,21 @@ public class MainActivity extends AppCompatActivity {
             widgetEnabled[type] = enable;
             if (enable) {
                 if (widgetW[type] <= 0f)
-                    widgetW[type] = WIDGET_DEFAULT_SIZES[type][0];
+                    widgetW[type] = defaultWidgetSize(type, 0);
                 if (widgetH[type] <= 0f)
-                    widgetH[type] = WIDGET_DEFAULT_SIZES[type][1];
+                    widgetH[type] = defaultWidgetSize(type, 1);
                 // Always look for free space again: the old spot may now be
                 // taken by another widget or a moved panel.
                 widgetX[type] = -1f;
                 widgetY[type] = -1f;
+                if (!shapePrefix.isEmpty()) // upright too
+                    prefs.edit().remove("widget_x_" + WIDGET_KEYS[type]).remove("widget_y_" + WIDGET_KEYS[type]).apply();
             }
+            widgetOut[type] = false;
             saveSettings();
             renderWidgets();
+            if (!shapeOwn)
+                reloadShape(); // the grid makes room
             if (enable && type == WIDGET_PHOTO
                     && (widgetPhotoUri == null || widgetPhotoUri.isEmpty()))
                 pickWidgetPhoto();
@@ -40680,7 +41897,7 @@ public class MainActivity extends AppCompatActivity {
         boxLp.setMargins(dpToPx(14), dpToPx(2), dpToPx(14), dpToPx(6));
         content.addView(box, boxLp);
 
-        EditText filter = new EditText(this);
+        EditText filter = new Field(this);
         filter.setSingleLine(true);
         filter.setHint("Filter apps\u2026");
         filter.setText(customPanelFavAppsFilter);

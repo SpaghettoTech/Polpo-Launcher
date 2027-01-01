@@ -34,6 +34,8 @@ final class SideMusicPage extends SidePage {
 
     private int style;
     private MusicDeck deck;
+    /** Shelf or Pane: the whole screen, below the names at the top. */
+    private MusicScene scene;
     private LinearLayout body, idle, transport, queueBox;
     private Card card;
     private TextView source, title, artist, elapsed, left;
@@ -94,19 +96,27 @@ final class SideMusicPage extends SidePage {
         art = null;
         style = Math.max(0, Math.min(MusicDeck.LABELS.length - 1, host.prefs().getInt(KEY_STYLE, 0)));
         deck = null;
+        scene = null;
         play = null;
+        if (style == MusicDeck.SHELF || style == MusicDeck.PANE) {
+            scene = new MusicScene(getContext(), style == MusicDeck.PANE, face, bg, text, host.accent(), hand());
+            if (surface.raw != null)
+                scene.own(surface.image, surface.raw, pure());
+            addView(scene, new LayoutParams(MATCH, MATCH));
+        }
+        final int on = scene != null ? scene.ink() : text;
 
         body = column();
         LinearLayout head = row();
         LinearLayout from = column();
-        state = label("", 12f, sub);
+        state = label("", 12f, scene != null ? scene.softInk() : sub);
         from.addView(state);
-        source = single(strong("", 15f, text));
+        source = single(strong("", 15f, on));
         from.addView(source, lp(MATCH, WRAP, 0, 0, dp(3), 0, 0));
         head.addView(from, lp(0, WRAP, 1f, 0, 0, 0, 0));
         shortcuts = row();
         head.addView(shortcuts);
-        head.addView(icon("up", text, 24, 48, "Open the player", host::openPlayer));
+        head.addView(icon("up", on, 24, 48, "Open the player", host::openPlayer));
         body.addView(head, lp(MATCH, WRAP, 0, dp(26), 0, dp(14), 0));
 
         seek = new Slider(getContext(), text, alpha(text, 0x4D)).seam();
@@ -136,76 +146,97 @@ final class SideMusicPage extends SidePage {
             FrameLayout room = new FrameLayout(getContext());
             room.addView(card, new LayoutParams(MATCH, WRAP, Gravity.CENTER));
             body.addView(room, lp(MATCH, 0, 1f, dp(18), dp(12), dp(18), dp(10)));
-        } else {
-            deck = new MusicDeck(getContext(), style, face, new MusicDeck.Colors(bg, text, host.accent()),
-                    new MusicDeck.Listener() {
-                        @Override
-                        public void previous() {
-                            skipTo(false);
-                        }
-
-                        @Override
-                        public void toggle() {
-                            playPause();
-                        }
-
-                        @Override
-                        public void next() {
-                            skipTo(true);
-                        }
-
-                        @Override
-                        public void seek(float at, boolean done) {
-                            seek.listener.moved(at, done);
-                        }
-
-                        @Override
-                        public void volume(float at, boolean done) {
-                            setVolume(at);
-                            if (done)
-                                showPosition(); // the step the phone really took
-                        }
-
-                        @Override
-                        public void jump(long by) {
-                            SideMusicPage.this.jump(by);
-                        }
-
-                        @Override
-                        public void end(boolean right) {
-                            Runnable r = endTap[right ? 1 : 0];
-                            if (r != null)
-                                r.run();
-                        }
-                    });
-            // The render has its own margin, for the shadow.
-            if (style != MusicDeck.ORBIT)
-                body.addView(deck, lp(MATCH, 0, 1f, dp(4), dp(8), dp(4), dp(8)));
-            else {
-                // The speaker has no display: the words stand below it.
-                body.addView(new View(getContext()), lp(MATCH, 0, 1f, 0, 0, 0, 0));
-                body.addView(deck, lp(MATCH, WRAP, 0, dp(4), 0, dp(4), dp(14)));
-                for (TextView v : new TextView[] { title, artist, elapsed })
-                    v.setGravity(Gravity.CENTER_HORIZONTAL);
-                body.addView(title, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
-                body.addView(artist, lp(MATCH, WRAP, 0, dp(26), dp(5), dp(26), dp(12)));
-                body.addView(elapsed, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
-                body.addView(new View(getContext()), lp(MATCH, 0, 1f, 0, 0, 0, 0));
-            }
+        } else if (scene == null) {
+            deck = new MusicDeck(getContext(), face, new MusicDeck.Colors(bg, text, host.accent()), hand());
+            for (TextView v : new TextView[] { title, artist, elapsed })
+                v.setGravity(Gravity.CENTER_HORIZONTAL);
+        }
+        if (deck != null && flat()) {
+            LinearLayout both = row(), words = column();
+            both.addView(deck, lp(0, MATCH, 1f, dp(4), 0, dp(4), 0));
+            words.addView(title, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
+            words.addView(artist, lp(MATCH, WRAP, 0, dp(26), dp(5), dp(26), dp(12)));
+            words.addView(elapsed, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
+            both.addView(words, lp(0, WRAP, 1f, 0, 0, 0, 0));
+            body.addView(both, lp(MATCH, 0, 1f, 0, 0, 0, 0));
+        } else if (deck != null) {
+            // The speaker has no display: the words stand below it.
+            body.addView(new View(getContext()), lp(MATCH, 0, 1f, 0, 0, 0, 0));
+            body.addView(deck, lp(MATCH, WRAP, 0, dp(4), 0, dp(4), dp(14)));
+            for (TextView v : new TextView[] { title, artist, elapsed })
+                v.setGravity(Gravity.CENTER_HORIZONTAL);
+            body.addView(title, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
+            body.addView(artist, lp(MATCH, WRAP, 0, dp(26), dp(5), dp(26), dp(12)));
+            body.addView(elapsed, lp(MATCH, WRAP, 0, dp(26), 0, dp(26), 0));
+            body.addView(new View(getContext()), lp(MATCH, 0, 1f, 0, 0, 0, 0));
         }
 
         queueBox = column();
-        body.addView(queueBox, lp(MATCH, WRAP, 0, dp(26), dp(8), dp(26), 0));
+        if (!flat())
+            body.addView(queueBox, lp(MATCH, WRAP, 0, dp(26), dp(8), dp(26), 0));
         addView(body, new LayoutParams(MATCH, MATCH));
         idle = column();
         idle.setPadding(dp(26), 0, dp(26), 0);
         addView(idle, new LayoutParams(MATCH, MATCH));
     }
 
+    /** What the player on the screen can ask for. */
+    private MusicDeck.Listener hand() {
+        return new MusicDeck.Listener() {
+            @Override
+            public void previous() {
+                skipTo(false);
+            }
+
+            @Override
+            public void back() {
+                // Many players only begin the song again when it is some seconds in.
+                PlaybackState st = controller != null ? controller.getPlaybackState() : null;
+                if (st != null && (st.getActions() & PlaybackState.ACTION_SEEK_TO) != 0 && LastTrack.position(st) > 2_000L)
+                    controller.getTransportControls().seekTo(0);
+                previous();
+            }
+
+            @Override
+            public void toggle() {
+                playPause();
+            }
+
+            @Override
+            public void next() {
+                skipTo(true);
+            }
+
+            @Override
+            public void seek(float at, boolean done) {
+                seek.listener.moved(at, done);
+            }
+
+            @Override
+            public void volume(float at, boolean done) {
+                setVolume(at);
+                if (done)
+                    showPosition(); // the step the phone really took
+            }
+
+            @Override
+            public void jump(long by) {
+                SideMusicPage.this.jump(by);
+            }
+
+            @Override
+            public void end(boolean right) {
+                Runnable r = endTap[right ? 1 : 0];
+                if (r != null)
+                    r.run();
+            }
+        };
+    }
+
     @Override
     void still(boolean on) {
-        if (deck != null)
-            deck.run(!on && awake);
+        if (scene != null)
+            scene.run(!on && awake);
     }
 
     @Override
@@ -217,8 +248,37 @@ final class SideMusicPage extends SidePage {
     void applyInsets() {
         if (body == null)
             return;
-        body.setPadding(0, top + dp(12), 0, foot());
-        idle.setPadding(dp(26), top + dp(20), dp(26), foot());
+        int l = toTheEdges() ? leftEdge : 0, r = toTheEdges() ? rightEdge : 0;
+        body.setPadding(l, top + dp(12), r, foot());
+        idle.setPadding(l + dp(26), top + dp(20), r + dp(26), foot());
+        if (scene != null) {
+            scene.setFoot(bottom + dp(12));
+            scene.setEdges(top, leftEdge, rightEdge);
+            head();
+        }
+    }
+
+    /** On its side the scene keeps a place for the name of the player. */
+    private void head() {
+        float[] at = scene.head();
+        if (at != null)
+            body.setPadding(Math.round(at[0]), Math.round(at[1]), Math.round(at[2]), foot());
+    }
+
+    @Override
+    boolean toTheEdges() {
+        return scene != null;
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        post(this::applyInsets);
+    }
+
+    @Override
+    int widest() {
+        return flat() ? dp(900) : super.widest();
     }
 
     private AudioManager audio() {
@@ -228,8 +288,8 @@ final class SideMusicPage extends SidePage {
     @Override
     void onWake() {
         LastTrack.changed = this::refresh;
-        if (deck != null)
-            deck.run(true);
+        if (scene != null)
+            scene.run(true);
         removeCallbacks(tick);
         post(tick);
     }
@@ -241,8 +301,8 @@ final class SideMusicPage extends SidePage {
             starting.stop();
         starting = null;
         removeCallbacks(tick);
-        if (deck != null)
-            deck.run(false);
+        if (scene != null)
+            scene.run(false);
         watch(null);
     }
 
@@ -293,6 +353,8 @@ final class SideMusicPage extends SidePage {
             t = LastTrack.first(n.title);
         boolean any = t != null;
         body.setVisibility(any ? VISIBLE : GONE);
+        if (scene != null)
+            scene.setVisibility(any ? VISIBLE : GONE);
         idle.setVisibility(any ? GONE : VISIBLE);
         if (!any) {
             playing = false;
@@ -323,7 +385,9 @@ final class SideMusicPage extends SidePage {
             play.setContentDescription(playing ? "Pause" : "Play");
         }
         if (deck != null)
-            deck.set(t, who, playing, duration);
+            deck.set(playing, duration);
+        if (scene != null)
+            scene.set(t, who, playing, duration);
         showPosition();
         buildQueue(st);
         if (saved != null)
@@ -365,8 +429,10 @@ final class SideMusicPage extends SidePage {
             volume.set(now);
             if (deck != null)
                 deck.setVolume(now);
+            if (scene != null)
+                scene.setVolume(now);
         }
-        if (seek.held || deck != null && deck.isHeld())
+        if (seek.held || deck != null && deck.isHeld() || scene != null && scene.isHeld())
             return;
         PlaybackState st = controller != null ? controller.getPlaybackState() : null;
         // A player that is coming back says zero at first.
@@ -375,6 +441,8 @@ final class SideMusicPage extends SidePage {
             at = Math.min(duration, at);
         if (deck != null)
             deck.setPosition(at);
+        if (scene != null)
+            scene.setPosition(at);
         seek.set(duration > 0 ? at / (float) duration : 0f);
         showTimes(at);
     }
@@ -422,6 +490,10 @@ final class SideMusicPage extends SidePage {
             deck.setEnds(icon[0], says[0], icon[1], says[1]);
             return;
         }
+        if (scene != null) {
+            scene.setEnds(icon[0], says[0], icon[1], says[1]);
+            return;
+        }
         transport.removeAllViews();
         play = icon("play", text, 46, 72, "Play", this::playPause);
         View[] all = { end(0, icon[0], says[0]), icon("prev", text, 34, 56, "Previous", () -> skipTo(false)), play,
@@ -461,6 +533,8 @@ final class SideMusicPage extends SidePage {
         seek.set(to / (float) duration);
         if (deck != null)
             deck.setPosition(to);
+        if (scene != null)
+            scene.setPosition(to);
         showTimes(to);
         seekTo(to);
     }
@@ -578,6 +652,18 @@ final class SideMusicPage extends SidePage {
             queue = controller != null ? controller.getQueue() : null;
         } catch (Exception ignored) {
         }
+        if (scene != null) {
+            // The neighbours are in the picture: no list below it.
+            int at = -1;
+            for (int i = 0; queue != null && st != null && i < queue.size(); i++)
+                if (queue.get(i).getQueueId() == st.getActiveQueueItemId())
+                    at = i;
+            // The place in the queue is told before the new title: until then the old one counts.
+            if (at >= 0 && !titled(queue, at))
+                at = titled(queue, at - 1) ? at - 1 : titled(queue, at + 1) ? at + 1 : at;
+            scene.setAround(at >= 0 ? song(queue, at, -1) : null, at >= 0 ? song(queue, at, 1) : null);
+            return;
+        }
         List<MediaSession.QueueItem> next = new ArrayList<>();
         int room = getHeight() > 0 && getHeight() < dp(700) ? 0 : 2;
         if (queue != null && st != null && room > 0) {
@@ -615,6 +701,27 @@ final class SideMusicPage extends SidePage {
             });
             queueBox.addView(r, lp(MATCH, dp(40), 0, 0, 0, 0, 0));
         }
+    }
+
+    private boolean titled(List<MediaSession.QueueItem> queue, int at) {
+        CharSequence t = at < 0 || at >= queue.size() ? null : queue.get(at).getDescription().getTitle();
+        return t != null && t.toString().contentEquals(title.getText());
+    }
+
+    /** The song beside a place in the queue, and the one behind it. */
+    private static MusicScene.Song song(List<MediaSession.QueueItem> queue, int at, int by) {
+        MusicScene.Song near = null;
+        for (int i = 2; i > 0; i--) {
+            int j = at + i * by;
+            if (j < 0 || j >= queue.size())
+                continue;
+            MediaDescription m = queue.get(j).getDescription();
+            MusicScene.Song s = m.getTitle() != null ? new MusicScene.Song(m.getTitle().toString(), m.getIconBitmap()) : null;
+            if (s != null)
+                s.further = near;
+            near = s;
+        }
+        return near;
     }
 
     // ── Cover ───────────────────────────────────────────────────────────────
@@ -666,6 +773,8 @@ final class SideMusicPage extends SidePage {
             card.set(b);
         if (deck != null)
             deck.setArt(b);
+        if (scene != null)
+            scene.setArt(b);
     }
 
     // ── Apps ────────────────────────────────────────────────────────────────
@@ -756,16 +865,17 @@ final class SideMusicPage extends SidePage {
         private final ImageView image, under;
         private final LinearLayout panel;
         private int job = 0;
+        private boolean beside;
 
         Card(Context c) {
             super(c);
-            setBackground(fill(mix(bg, text, 0.10f), 20));
+            setBackground(fill(mix(pure(), text, 0.10f), 20));
             setClipToOutline(true);
             under = new ImageView(c);
             under.setScaleType(ImageView.ScaleType.FIT_XY);
             addView(under);
             image = new ImageView(c);
-            image.setBackgroundColor(mix(bg, text, 0.16f));
+            image.setBackgroundColor(mix(pure(), text, 0.16f));
             image.setOnClickListener(v -> host.openPlayer());
             image.setContentDescription("Cover, opens the player");
             addView(image);
@@ -798,7 +908,7 @@ final class SideMusicPage extends SidePage {
             image.setImageBitmap(b);
             image.setAlpha(0.4f);
             image.animate().alpha(1f).setDuration(260).start();
-            final int veil = alpha(bg, 0xB4);
+            final int veil = alpha(pure(), 0xB4);
             StillBlur.run(() -> {
                 try {
                     final Bitmap soft = mirrored(b, veil);
@@ -814,7 +924,22 @@ final class SideMusicPage extends SidePage {
 
         @Override
         protected void onMeasure(int ws, int hs) {
-            int w = MeasureSpec.getSize(ws);
+            int w = MeasureSpec.getSize(ws), tall = MeasureSpec.getSize(hs);
+            beside = MeasureSpec.getMode(hs) != MeasureSpec.UNSPECIFIED && w > tall * 1.4f;
+            if (beside) {
+                int side = Math.min(tall, w / 2), rest = MeasureSpec.makeMeasureSpec(w - side, MeasureSpec.EXACTLY);
+                int full = MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY);
+                if (art == null) {
+                    int pad = side * 3 / 10;
+                    image.setPadding(pad, pad, pad, pad);
+                }
+                image.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), full);
+                under.measure(rest, full);
+                panel.measure(rest, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                seek.measure(rest, MeasureSpec.makeMeasureSpec(dp(36), MeasureSpec.EXACTLY));
+                setMeasuredDimension(w, tall);
+                return;
+            }
             int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
             panel.measure(exact, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int low = panel.getMeasuredHeight(), all = w + low;
@@ -833,6 +958,14 @@ final class SideMusicPage extends SidePage {
 
         @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            if (beside) {
+                int x = image.getMeasuredWidth(), h = b - t, y = Math.max(0, (h - panel.getMeasuredHeight()) / 2);
+                image.layout(0, 0, x, h);
+                under.layout(x, 0, r - l, h);
+                panel.layout(x, y, r - l, y + panel.getMeasuredHeight());
+                seek.layout(x, y - dp(14), r - l, y + dp(22));
+                return;
+            }
             int w = r - l, seam = image.getMeasuredHeight();
             image.layout(0, 0, w, seam);
             under.layout(0, seam, w, b - t);

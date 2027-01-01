@@ -27,7 +27,7 @@ import java.util.Locale;
 final class SideWeatherPage extends SidePage {
 
     private ScrollView scroll;
-    private LinearLayout page;
+    private LinearLayout page, lead; // on a wide screen the present stands at the left of all the rest
     private String shown;
     private int style;
     private LandscapeView window;
@@ -49,13 +49,21 @@ final class SideWeatherPage extends SidePage {
         page = column();
         page.setClipChildren(false);
         scroll.addView(page, new LayoutParams(MATCH, WRAP));
-        addView(scroll, new LayoutParams(MATCH, MATCH));
+        lead = flat() ? column() : page;
+        if (lead == page) {
+            addView(scroll, new LayoutParams(MATCH, MATCH));
+            return;
+        }
+        lead.setClipChildren(false);
+        addView(pair(lead, scroll, style == SideStyles.WEEK ? 0.36f : 0.44f), new LayoutParams(MATCH, MATCH));
     }
 
     @Override
     void applyInsets() {
         if (scroll != null)
             scroll.setPadding(0, top + dp(20), 0, foot() + dp(8));
+        if (lead != null && lead != page)
+            lead.setPadding(0, top + dp(20), 0, foot() + dp(8));
     }
 
     @Override
@@ -93,6 +101,8 @@ final class SideWeatherPage extends SidePage {
             return;
         shown = key;
         page.removeAllViews();
+        lead.removeAllViews();
+        lead.setVisibility(w == null ? GONE : VISIBLE);
         if (w == null) {
             boolean ask = !host.canLocate();
             page.addView(message("part", ask ? "Where are you?" : "No forecast yet",
@@ -111,6 +121,8 @@ final class SideWeatherPage extends SidePage {
             show(w, status);
         } catch (Exception e) {
             page.removeAllViews();
+            if (lead != page)
+                lead.setVisibility(GONE);
             page.addView(message("cloud", "No forecast", "The answer of the weather service was not complete.",
                     "Try again", () -> host.askWeather(true)), lp(MATCH, 0, 1f, dp(26), 0, dp(26), dp(60)));
         }
@@ -154,7 +166,7 @@ final class SideWeatherPage extends SidePage {
                 lp(MATCH, WRAP, 0, 0, dp(4), 0, 0));
         head.addView(where, lp(0, WRAP, 1f, 0, 0, 0, 0));
         head.addView(square("reload", "Update", false, () -> host.askWeather(true)));
-        page.addView(head, lp(MATCH, WRAP, 0, dp(22), 0, dp(18), 0));
+        lead.addView(head, lp(MATCH, WRAP, 0, dp(22), 0, dp(18), 0));
 
         switch (style) {
             case SideStyles.SUN:
@@ -177,8 +189,13 @@ final class SideWeatherPage extends SidePage {
         return t;
     }
 
+    /** With enough height the measures stand below the present, at the left. */
+    private boolean beside() {
+        return lead != page && large();
+    }
+
     private void card(View v, int height, int above) {
-        page.addView(v, lp(MATCH, height, 0, dp(18), dp(above), dp(18), 0));
+        page.addView(v, lp(MATCH, height, 0, dp(18), dp(page.getChildCount() == 0 ? 0 : above), dp(18), 0));
     }
 
     private String[] dayNames(JSONArray date, boolean brief) throws Exception {
@@ -197,11 +214,14 @@ final class SideWeatherPage extends SidePage {
         if (window == null)
             window = new LandscapeView(getContext(), bg, text, accent, host.corner(22));
         String up = text(daily, "sunrise"), down = text(daily, "sunset");
-        window.show(Math.max(0, Math.min(3, host.prefs().getInt(Landscape.KEY, 0))), host.weatherCode(),
+        window.show(Landscape.valid(host.prefs().getInt(Landscape.KEY, 0)), host.weatherCode(),
                 (float) cur.optDouble("wind_speed_10m", Double.NaN), w.optInt("utc_offset_seconds"),
                 up == null ? -1 : minutes(up) / 60f, down == null ? -1 : minutes(down) / 60f);
         int tall = getResources().getDisplayMetrics().heightPixels;
-        card(window, Math.max(dp(210), Math.round(tall * 0.415f)), 0);
+        if (lead != page)
+            lead.addView(window, lp(MATCH, 0, 1f, dp(18), 0, dp(18), 0));
+        else
+            card(window, Math.max(dp(210), Math.round(tall * 0.415f)), 0);
         moveWindow();
 
         JSONArray max = daily.getJSONArray("temperature_2m_max"), min = daily.getJSONArray("temperature_2m_min");
@@ -218,7 +238,7 @@ final class SideWeatherPage extends SidePage {
         ends.addView(label("High " + round(max.getDouble(0)) + "\u00b0", 14f, text), lp(WRAP, WRAP, 0, 0, 0, 0, 0));
         ends.addView(label("Low " + round(min.getDouble(0)) + "\u00b0", 14f, sub), lp(WRAP, WRAP, 0, 0, dp(5), 0, 0));
         big.addView(ends);
-        page.addView(big, lp(MATCH, WRAP, 0, dp(22), dp(10), dp(24), dp(4)));
+        lead.addView(big, lp(MATCH, WRAP, 0, dp(22), dp(10), dp(24), dp(4)));
         page.addView(new Strip(hourly, at), lp(MATCH, dp(80), 0, dp(18), 0, dp(18), dp(6)));
 
         measures(cur, hourly, daily, at);
@@ -404,13 +424,13 @@ final class SideWeatherPage extends SidePage {
         LinearLayout big = row();
         big.addView(degrees(host.weatherTemp(), 104f), lp(0, WRAP, 1f, 0, 0, 0, 0));
         big.addView(icon(weatherIcon(code, day), accent, 92, 92, host.weatherName(code, day), null));
-        page.addView(big, lp(MATCH, WRAP, 0, dp(20), dp(12), dp(30), 0));
+        lead.addView(big, lp(MATCH, WRAP, 0, dp(20), dp(12), dp(30), 0));
         JSONArray max = daily.getJSONArray("temperature_2m_max"), min = daily.getJSONArray("temperature_2m_min");
-        page.addView(strong(host.weatherName(code, day), 19f, text), lp(MATCH, WRAP, 0, dp(24), dp(4), dp(24), 0));
+        lead.addView(strong(host.weatherName(code, day), 19f, text), lp(MATCH, WRAP, 0, dp(24), dp(4), dp(24), 0));
         TextView words = label("High " + round(max.getDouble(0)) + "\u00b0, low " + round(min.getDouble(0))
                 + "\u00b0. " + rainWords(hourly, at), 15f, sub);
         words.setLineSpacing(0, 1.2f);
-        page.addView(words, lp(MATCH, WRAP, 0, dp(24), dp(5), dp(24), 0));
+        lead.addView(words, lp(MATCH, WRAP, 0, dp(24), dp(5), dp(24), 0));
 
         LinearLayout box = cardColumn(0, 14);
         box.addView(new Hours(getContext(), hourly, at), lp(MATCH, dp(182), 0, 0, 0, 0, 0));
@@ -446,7 +466,7 @@ final class SideWeatherPage extends SidePage {
             days.addView(r, lp(MATCH, dp(46), 0, 0, 0, 0, 0));
         }
         card(days, WRAP, 10);
-        facts(cur, daily, 20);
+        facts(cur, daily, beside() ? 8 : 20);
     }
 
     // ── Sun path ────────────────────────────────────────────────────────────
@@ -471,14 +491,15 @@ final class SideWeatherPage extends SidePage {
                 lp(WRAP, WRAP, 0, 0, 0, 0, 0));
         sky.addView(mid, new LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         ((LayoutParams) mid.getLayoutParams()).bottomMargin = dp(14);
-        card(sky, dp(226), 6);
+        lead.addView(sky, lead == page || large() ? lp(MATCH, dp(lead == page ? 226 : 340), 0, dp(18), dp(6), dp(18), 0)
+                : lp(MATCH, 0, 1f, dp(18), dp(6), dp(18), 0));
         LinearLayout r = row();
         r.addView(label(up == null ? "" : clock(up), 14.5f, sub));
         TextView light = label(b > a && a >= 0 ? (b - a) / 60 + " h " + (b - a) % 60 + " min of light" : "", 14.5f, sub);
         light.setGravity(Gravity.CENTER);
         r.addView(light, lp(0, WRAP, 1f, 0, 0, 0, 0));
         r.addView(label(down == null ? "" : clock(down), 14.5f, sub));
-        page.addView(r, lp(MATCH, WRAP, 0, dp(26), dp(12), dp(26), 0));
+        lead.addView(r, lp(MATCH, WRAP, 0, dp(26), dp(12), dp(26), 0));
 
         JSONArray t = hourly.getJSONArray("temperature_2m"), time = hourly.getJSONArray("time"),
                 k = hourly.optJSONArray("weather_code"), sun = hourly.optJSONArray("is_day");
@@ -610,7 +631,7 @@ final class SideWeatherPage extends SidePage {
         TextView rain = label(rainWords(hourly, at), 14.5f, sub);
         words.addView(rain, lp(MATCH, WRAP, 0, 0, dp(4), 0, 0));
         now.addView(words, lp(0, WRAP, 1f, dp(18), 0, 0, 0));
-        page.addView(now, lp(MATCH, WRAP, 0, dp(22), dp(14), dp(22), dp(18)));
+        lead.addView(now, lp(MATCH, WRAP, 0, dp(22), dp(14), dp(22), dp(18)));
 
         String[] names = dayNames(daily.getJSONArray("time"), true);
         JSONArray max = daily.getJSONArray("temperature_2m_max"), min = daily.getJSONArray("temperature_2m_min"),
@@ -642,11 +663,11 @@ final class SideWeatherPage extends SidePage {
                     + bar.low);
             cols.addView(c, lp(0, MATCH, i == 0 ? 1.32f : 1f, i == 0 ? 0 : dp(5), 0, 0, 0));
         }
-        card(cols, dp(400), 0);
+        card(cols, dp(lead == page || large() ? 400 : 290), 0);
         LinearLayout box = cardColumn(0, 14);
         box.addView(new Hours(getContext(), hourly, at), lp(MATCH, dp(182), 0, 0, 0, 0, 0));
         card(box, WRAP, 10);
-        facts(cur, daily, 20);
+        facts(cur, daily, beside() ? 8 : 20);
     }
 
     /** "14:00" as the phone writes the time. */
@@ -708,7 +729,10 @@ final class SideWeatherPage extends SidePage {
             if (left) {
                 r = row();
                 r.setClipChildren(false);
-                card(r, WRAP, 10);
+                if (beside() && style != SideStyles.SUN)
+                    lead.addView(r, lp(MATCH, WRAP, 0, dp(18), dp(i == 0 ? 18 : 10), dp(18), 0));
+                else
+                    card(r, WRAP, 10);
             }
             String[] f = all.get(i);
             LinearLayout c = cardColumn(16, 14);

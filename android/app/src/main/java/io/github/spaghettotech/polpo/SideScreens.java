@@ -47,7 +47,7 @@ final class SideScreens extends FrameLayout {
         int accent();
 
         /** What the widgets and the windows are made of right now. */
-        SideSurface surface();
+        SideSurface surface(int side);
 
         Typeface face();
 
@@ -176,7 +176,7 @@ final class SideScreens extends FrameLayout {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private int insetTop, insetBottom, insetIme;
+    private int insetTop, insetBottom, insetIme, insetLeft, insetRight;
 
     SideScreens(android.content.Context c, Host host, View home) {
         super(c);
@@ -195,10 +195,12 @@ final class SideScreens extends FrameLayout {
                             | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
             insetTop = bars.top;
             insetBottom = bars.bottom;
+            insetLeft = bars.left;
+            insetRight = bars.right;
             insetIme = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom;
             for (SidePage p : pages)
                 if (p != null)
-                    p.setInsets(insetTop, insetBottom, insetIme);
+                    p.setInsets(insetTop, insetBottom, insetIme, insetLeft, insetRight);
             return insets;
         });
     }
@@ -230,8 +232,12 @@ final class SideScreens extends FrameLayout {
             prepare();
             return;
         }
-        ensure(-1);
-        ensure(1);
+        // One in each quiet moment.
+        boolean first = pages[0] == null && ensure(-1);
+        if (first)
+            prepare();
+        else
+            ensure(1);
     };
 
     boolean uses(int kind) {
@@ -263,6 +269,19 @@ final class SideScreens extends FrameLayout {
             else
                 pages[i].rebuild();
         }
+    }
+
+    /** Another size of the screen, or another background behind all of them. */
+    void reshape() {
+        for (SidePage p : pages)
+            if (p != null)
+                p.rebuild();
+    }
+
+    /** One side has another background. */
+    void rebuildSide(int i) {
+        if (pages[i] != null)
+            pages[i].rebuild();
     }
 
     /** A setting of one kind changed its layout. */
@@ -391,7 +410,7 @@ final class SideScreens extends FrameLayout {
         if (pages[i] == null) {
             SidePage p = SidePage.create(kinds[i], getContext(), host, side);
             pages[i] = p;
-            p.setInsets(insetTop, insetBottom, insetIme);
+            p.setInsets(insetTop, insetBottom, insetIme, insetLeft, insetRight);
             addView(p, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             p.rebuild();
         }
@@ -452,6 +471,7 @@ final class SideScreens extends FrameLayout {
 
     private void place(float p) {
         ScrollActivityTracker.note(); // the background work waits
+        LandscapeView.holdUntil = android.os.SystemClock.uptimeMillis() + 300L;
         pos = p;
         int side = p < 0f ? -1 : p > 0f ? 1 : dragSide != 0 ? dragSide : 1;
         SidePage page = page(side);
@@ -470,6 +490,7 @@ final class SideScreens extends FrameLayout {
 
     private void arrive(int screen) {
         settle = null;
+        LandscapeView.holdUntil = 0L;
         int before = current;
         current = screen;
         if (before != screen) {
@@ -526,10 +547,8 @@ final class SideScreens extends FrameLayout {
         // A fast throw keeps its speed.
         if (Math.abs(velocity) > minFling)
             ms = Math.min(ms, Math.max(110f * speed, 2.6f * left * w / Math.abs(velocity) * 1000f));
-        ValueAnimator a = ValueAnimator.ofFloat(from, to);
-        a.setDuration(Math.round(ms));
-        a.setInterpolator(new PathInterpolator(0.2f, 0.75f, 0.25f, 1f));
-        a.addUpdateListener(x -> place((float) x.getAnimatedValue()));
+        final PathInterpolator soft = new PathInterpolator(0.2f, 0.75f, 0.25f, 1f);
+        SoftClock a = new SoftClock(getContext(), ms, t -> place(from + (to - from) * soft.getInterpolation(t)));
         a.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled;
 
@@ -725,7 +744,8 @@ final class SideScreens extends FrameLayout {
                 blockedLeft = blockedRight = true;
                 return;
             }
-            if (c instanceof MusicDeck && ((MusicDeck) c).ownsTouch(x - at[0], y - at[1]))
+            if (c instanceof MusicDeck && ((MusicDeck) c).ownsTouch(x - at[0], y - at[1])
+                    || c instanceof MusicScene && ((MusicScene) c).ownsTouch(x - at[0], y - at[1]))
                 blockedLeft = blockedRight = true;
             blockedRight |= c.canScrollHorizontally(-1);
             blockedLeft |= c.canScrollHorizontally(1);

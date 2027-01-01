@@ -39,7 +39,7 @@ final class SideStyles {
             case SideScreens.WEATHER:
                 return new String[] { "Forecast", "Sun path", "Week", "Landscape" };
             case SideScreens.CALENDAR:
-                return new String[] { "Month", "Day", "Week", "Year" };
+                return new String[] { "Month", "Day", "Week", "Date" };
             case SideScreens.NOTES:
                 return new String[] { "Cards", "Index", "Journal", "Reader" };
             default:
@@ -67,10 +67,10 @@ final class SideStyles {
                         "The days side by side.",
                         "A place under the present sky, all the measures below it." };
             case SideScreens.CALENDAR:
-                return new String[] { "The month and the agenda of a day.",
-                        "One day, hour by hour.",
-                        "The whole week, today larger than the rest.",
-                        "The year at a glance, busier days stronger." };
+                return new String[] { "The month on frosted glass, a landscape behind it.",
+                        "The hours of a day along a landscape.",
+                        "A card with its own landscape for each day; one swipe, one day.",
+                        "The date as a window on a landscape. Swipe it, or run along the year below." };
             case SideScreens.NOTES:
                 return new String[] { "Two columns, the pinned notes first.",
                         "Archive cards with the date on the tab.",

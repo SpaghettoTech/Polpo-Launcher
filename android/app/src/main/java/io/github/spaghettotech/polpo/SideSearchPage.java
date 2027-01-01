@@ -45,7 +45,7 @@ final class SideSearchPage extends SidePage {
     private static final String KEY_LINKS = "side_search_links",
             KEY_LIVE = "side_search_live";
 
-    private LinearLayout main, start, links, below, browser, bar;
+    private LinearLayout main, start, lead, links, below, browser, bar;
     private LinearLayout engines;
     private TextView title;
     private boolean choosing = false; // the engines are open below the field of the tiles
@@ -109,8 +109,16 @@ final class SideSearchPage extends SidePage {
         links = column();
         links.setClipChildren(false);
         below = column();
-        main = column();
-        main.addView(scroll, lp(MATCH, 0, 1f, 0, 0, 0, 0));
+        // On a wide screen the search stands at the left, the sites at the right.
+        lead = flat() ? column() : null;
+        if (lead == null)
+            (main = column()).addView(scroll, lp(MATCH, 0, 1f, 0, 0, 0, 0));
+        else {
+            lead.setClipChildren(false);
+            main = pair(lead, scroll, 0.44f);
+            if (style == SideStyles.FOCUS)
+                start.setGravity(Gravity.CENTER_VERTICAL);
+        }
         scroll.addView(start, new LayoutParams(MATCH, WRAP));
         if (style == SideStyles.PROMPT)
             buildPrompt();
@@ -181,11 +189,12 @@ final class SideSearchPage extends SidePage {
 
     /** One question, one field, the sites near the thumb. */
     private void buildFocus() {
-        start.addView(new View(getContext()), lp(1, 0, 1f, 0, 0, 0, 0));
+        LinearLayout to = lead != null ? lead : start;
+        to.addView(new View(getContext()), lp(1, 0, 1f, 0, 0, 0, 0));
         title = strong("What are you\nlooking for?", 40f, text);
         title.setLetterSpacing(-0.025f);
         title.setLineSpacing(0, 1.02f);
-        start.addView(title, lp(MATCH, WRAP, 0, dp(24), dp(16), dp(24), dp(24)));
+        to.addView(title, lp(MATCH, WRAP, 0, dp(lead != null ? 20 : 24), dp(lead != null ? 0 : 16), dp(18), dp(24)));
         LinearLayout box = raise(row(), panel(card, 20));
         box.addView(icon("search", sub, 22, 56, null, null));
         field.setHint("Words or address");
@@ -194,10 +203,10 @@ final class SideSearchPage extends SidePage {
         ImageView go = icon("go", onAccent, 23, 52, "Search", () -> go(field.getText().toString()));
         go.setBackground(pressable(fill(accent, 15), 15));
         box.addView(go, lp(dp(52), dp(52), 0, 0, 0, dp(7), 0));
-        start.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), dp(12)));
-        start.addView(engines, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), 0));
-        start.addView(new View(getContext()), lp(1, 0, 1.3f, 0, 0, 0, 0));
-        start.addView(links, lp(MATCH, WRAP, 0, dp(18), dp(18), dp(18), 0));
+        to.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), dp(12)));
+        to.addView(engines, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), 0));
+        to.addView(new View(getContext()), lp(1, 0, 1.3f, 0, 0, 0, 0));
+        start.addView(links, lp(MATCH, WRAP, 0, dp(18), dp(lead != null ? 0 : 18), dp(18), 0));
         start.addView(below, lp(MATCH, WRAP, 0, dp(26), dp(8), dp(26), 0));
     }
 
@@ -207,12 +216,14 @@ final class SideSearchPage extends SidePage {
         box.addView(icon("search", sub, 22, 56, null, null));
         box.addView(field, lp(0, dp(60), 1f, 0, 0, 0, 0));
         box.addView(wipe);
-        box.addView(icon("down", sub, 21, 52, "Search engine", () -> {
-            choosing = !choosing;
-            showEngines();
-        }));
-        start.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), 0));
-        start.addView(engines, lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
+        if (lead == null)
+            box.addView(icon("down", sub, 21, 52, "Search engine", () -> {
+                choosing = !choosing;
+                showEngines();
+            }));
+        LinearLayout to = lead != null ? lead : start;
+        to.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), 0));
+        to.addView(engines, lp(MATCH, WRAP, 0, dp(18), dp(10), dp(18), 0));
         start.addView(links, lp(MATCH, WRAP, 0, dp(18), dp(6), dp(18), 0));
         start.addView(below, lp(MATCH, WRAP, 0, dp(26), dp(8), dp(26), 0));
     }
@@ -222,14 +233,17 @@ final class SideSearchPage extends SidePage {
         start.addView(links, lp(MATCH, WRAP, 0, dp(24), 0, dp(24), 0));
         start.addView(below, lp(MATCH, WRAP, 0, dp(24), dp(8), dp(24), 0));
         main.setClipChildren(false);
-        main.addView(engines, lp(MATCH, WRAP, 0, dp(18), dp(6), dp(18), dp(10)));
+        LinearLayout to = lead != null ? lead : main;
+        if (lead != null)
+            lead.addView(new View(getContext()), lp(1, 0, 1f, 0, 0, 0, 0));
+        to.addView(engines, lp(MATCH, WRAP, 0, dp(18), dp(6), dp(18), dp(10)));
         LinearLayout box = raise(row(), panel(tint(text, 0.09f), 20));
         box.addView(icon("search", sub, 22, 56, null, null));
         field.setHint("Words or address");
         box.addView(field, lp(0, dp(62), 1f, 0, 0, 0, 0));
         box.addView(wipe);
         box.setOnClickListener(v -> showKeyboard(field));
-        main.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), dp(10)));
+        to.addView(box, lp(MATCH, WRAP, 0, dp(18), 0, dp(18), lead != null ? 0 : dp(10)));
     }
 
     private static final android.graphics.Typeface MONO = android.graphics.Typeface.MONOSPACE;
@@ -242,17 +256,22 @@ final class SideSearchPage extends SidePage {
 
     /** A command line, like the one of the home. */
     private void buildPrompt() {
-        start.addView(mono("root@" + host.prefs().getString("username", "polpo") + ":~/web", 14f, sub),
+        LinearLayout to = lead != null ? lead : start;
+        to.addView(mono("root@" + host.prefs().getString("username", "polpo") + ":~/web", 14f, sub),
                 lp(MATCH, WRAP, 0, dp(24), dp(4), dp(24), dp(12)));
-        start.addView(rule(), lp(MATCH, Math.max(1, dp(1)), 0, dp(24), 0, dp(24), dp(16)));
+        to.addView(rule(), lp(MATCH, Math.max(1, dp(1)), 0, dp(24), 0, dp(24), dp(16)));
         title = label("Private session. Nothing is kept after the page is closed.", 14f, sub);
         title.setTypeface(MONO);
         title.setLineSpacing(0, 1.3f);
-        start.addView(title, lp(MATCH, WRAP, 0, dp(24), 0, dp(24), dp(14)));
+        to.addView(title, lp(MATCH, WRAP, 0, dp(24), 0, dp(24), dp(14)));
         start.addView(links, lp(MATCH, WRAP, 0, dp(24), 0, dp(24), 0));
-        start.addView(engines, lp(MATCH, WRAP, 0, dp(24), dp(16), dp(24), 0));
+        to.addView(engines, lp(MATCH, WRAP, 0, dp(24), dp(lead != null ? 4 : 16), dp(24), 0));
+        if (lead != null)
+            lead.addView(new View(getContext()), lp(1, 0, 1f, 0, 0, 0, 0));
         start.addView(below, lp(MATCH, WRAP, 0, dp(24), dp(6), dp(24), 0));
-        main.addView(rule(), lp(MATCH, Math.max(1, dp(1)), 0, dp(24), 0, dp(24), 0));
+        if (lead == null)
+            to = main;
+        to.addView(rule(), lp(MATCH, Math.max(1, dp(1)), 0, dp(24), 0, dp(24), 0));
         LinearLayout box = row();
         box.addView(mono("web \u203a ", 18f, link));
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f);
@@ -262,14 +281,16 @@ final class SideSearchPage extends SidePage {
         box.addView(field, lp(0, dp(58), 1f, dp(4), 0, 0, 0));
         box.addView(wipe);
         box.setOnClickListener(v -> showKeyboard(field));
-        main.addView(box, lp(MATCH, WRAP, 0, dp(24), 0, dp(10), 0));
+        to.addView(box, lp(MATCH, WRAP, 0, dp(24), 0, dp(10), 0));
     }
 
     @Override
     void applyInsets() {
         if (scroll == null)
             return;
-        boolean line = style == SideStyles.PROMPT || style == SideStyles.POSTER;
+        boolean line = lead == null && (style == SideStyles.PROMPT || style == SideStyles.POSTER);
+        if (lead != null)
+            lead.setPadding(0, top + dp(20), 0, foot() + dp(12));
         scroll.setPadding(0, top + dp(20), 0, line ? dp(12) : foot() + dp(12));
         main.setPadding(0, 0, 0, line ? foot() : 0);
         if (style == SideStyles.FOCUS && title != null)
@@ -279,7 +300,7 @@ final class SideSearchPage extends SidePage {
 
     @Override
     boolean veiled() {
-        return web == null && style != SideStyles.PROMPT && style != SideStyles.POSTER;
+        return web == null && (lead != null || style != SideStyles.PROMPT && style != SideStyles.POSTER);
     }
 
     @Override
@@ -508,8 +529,8 @@ final class SideSearchPage extends SidePage {
         final int now = host.engine();
         if (style == SideStyles.TILES) {
             field.setHint("Search with " + all[now]);
-            engines.setVisibility(choosing ? VISIBLE : GONE);
-            if (!choosing)
+            engines.setVisibility(choosing || lead != null ? VISIBLE : GONE);
+            if (!choosing && lead == null)
                 return;
         }
         if (style == SideStyles.PROMPT) {
@@ -547,8 +568,9 @@ final class SideSearchPage extends SidePage {
         if (style != SideStyles.PROMPT) {
             raise(hs, panel(card, 14));
             hs.setPadding(dp(4), dp(4), dp(4), dp(4));
-            hs.setClipToOutline(true);
-        }
+        } else
+            hs.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+        hs.setClipToOutline(true);
         engines.addView(hs, new LinearLayout.LayoutParams(MATCH, WRAP));
         final View seen = picked;
         if (seen != null)

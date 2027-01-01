@@ -25,8 +25,9 @@ import java.util.UUID;
 @SuppressLint("ViewConstructor")
 final class SideNotesPage extends SidePage {
 
-    private LinearLayout main, cards, editor, find, undo;
-    private ScrollView scroll, paper;
+    private LinearLayout main, lead, cards, editor, find, undo;
+    private ScrollView scroll, paper, index; // index: the names of the notes beside the open one
+    private View write;
     private TextView stamp;
     private int style;
     private boolean seeking = false;
@@ -75,12 +76,17 @@ final class SideNotesPage extends SidePage {
                 hideKeyboard();
             }
         });
-        main.addView(head(SideStyles.labels(SideScreens.NOTES)[style].replace("Cards", "Notes").replace("Reader", "Notes"), "", glass,
+        lead = main;
+        String name = SideStyles.labels(SideScreens.NOTES)[style].replace("Cards", "Notes").replace("Reader", "Notes");
+        if (flat())
+            (lead = column()).addView(head(name, ""), lp(MATCH, WRAP, 0, 0, 0, 0, 0));
+        else
+            main.addView(head(name, "", glass,
                 square("plus", "New note", true, () -> edit(null))), lp(MATCH, WRAP, 0, 0, 0, 0, 0));
 
         find = row();
         raise(find, panel(card, 14));
-        find.setVisibility(seeking ? VISIBLE : GONE);
+        find.setVisibility(seeking || flat() ? VISIBLE : GONE);
         find.addView(icon("search", sub, 19, 44, null, null));
         query = field("Search notes", 16f);
         query.setSingleLine(true);
@@ -91,7 +97,20 @@ final class SideNotesPage extends SidePage {
             refresh();
         }));
         find.addView(query, lp(0, dp(46), 1f, 0, 0, dp(12), 0));
-        main.addView(find, lp(MATCH, WRAP, 0, dp(18), dp(14), dp(18), 0));
+        lead.setClipChildren(false);
+        lead.addView(find, lp(MATCH, WRAP, 0, dp(18), dp(14), dp(18), 0));
+        index = null;
+        write = null;
+        if (lead != main) {
+            write = wordKey("New note", true, () -> edit(null));
+            write.setMinimumHeight(dp(46));
+            lead.addView(write, lp(MATCH, dp(46), 0, dp(18), dp(10), dp(18), 0));
+            index = new ScrollView(getContext());
+            index.setVerticalScrollBarEnabled(false);
+            index.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+            index.setClipToOutline(true);
+            lead.addView(index, lp(MATCH, 0, 1f, dp(18), dp(14), dp(18), 0));
+        }
 
         scroll = new ScrollView(getContext());
         scroll.setVerticalScrollBarEnabled(false);
@@ -100,8 +119,13 @@ final class SideNotesPage extends SidePage {
         cards = column();
         cards.setClipChildren(false);
         scroll.addView(cards, new LayoutParams(MATCH, WRAP));
-        main.addView(scroll, lp(MATCH, 0, 1f, 0, dp(12), 0, 0));
-        addView(main, new LayoutParams(MATCH, MATCH));
+        if (lead != main) {
+            main = pair(lead, scroll, large() ? 0.27f : 0.31f);
+            addView(main, new LayoutParams(MATCH, MATCH));
+        } else {
+            main.addView(scroll, lp(MATCH, 0, 1f, 0, dp(12), 0, 0));
+            addView(main, new LayoutParams(MATCH, MATCH));
+        }
 
         undo = row();
         undo.setBackground(fill(mix(bg, text, 0.9f), 12));
@@ -117,7 +141,7 @@ final class SideNotesPage extends SidePage {
         back.setTextColor(contrast(accent, mix(bg, text, 0.9f)) > 3f ? accent : bg);
         undo.addView(back, lp(WRAP, WRAP, 0, 0, 0, dp(8), 0));
         undo.setVisibility(GONE);
-        addView(undo, new LayoutParams(MATCH, dp(52), Gravity.BOTTOM));
+        addView(undo, new LayoutParams(flat() ? dp(420) : MATCH, dp(52), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
         editor = column();
         editor.setBackground(cover());
@@ -183,8 +207,12 @@ final class SideNotesPage extends SidePage {
         if (scroll == null)
             return;
         main.setPadding(0, top + dp(22), 0, 0);
-        scroll.setPadding(0, dp(4), 0, foot() + dp(12));
-        editor.setPadding(0, top + dp(6), 0, Math.max(ime, bottom));
+        scroll.setPadding(0, dp(lead == main ? 4 : 0), 0, foot() + dp(12));
+        if (lead != main)
+            lead.setPadding(0, 0, 0, foot() + dp(12));
+        // On a wide screen the lines of a note stay as long as they are good to read.
+        int free = flat() ? Math.max(0, Math.min(getResources().getConfiguration().screenWidthDp - 60, 1220) - 760) / 2 : 0;
+        editor.setPadding(dp(free), top + dp(6), dp(free), Math.max(ime, bottom));
         ((LayoutParams) undo.getLayoutParams()).setMargins(dp(20), 0, dp(20), foot() + dp(12));
         undo.requestLayout();
     }
@@ -204,6 +232,11 @@ final class SideNotesPage extends SidePage {
     boolean back() {
         if (editing != null) {
             close();
+            return true;
+        }
+        if (flat() && query.length() > 0) {
+            query.setText("");
+            hideKeyboard();
             return true;
         }
         if (seeking) {
@@ -229,13 +262,17 @@ final class SideNotesPage extends SidePage {
         if (key.toString().equals(shown))
             return;
         shown = key.toString();
-        int pinned = 0;
+        long newest = 0;
         for (MainActivity.NoteInfo n : all)
-            if (n.pinned)
-                pinned++;
-        headNote.setText(all.isEmpty() ? "Nothing written yet" : (all.size() == 1 ? "1 note" : all.size() + " notes")
-                + (pinned > 0 ? ", " + pinned + " pinned" : ""));
+            newest = Math.max(newest, n.timestamp);
+        headNote.setText(all.isEmpty() ? "Nothing written yet" : "Last written " + (DateUtils.isToday(newest) ? "at " + date(newest)
+                : DateUtils.isToday(newest + DateUtils.DAY_IN_MILLIS) ? "yesterday" : "on " + date(newest)));
         glass.setVisibility(all.isEmpty() ? GONE : VISIBLE);
+        if (write != null) {
+            find.setVisibility(all.isEmpty() ? GONE : VISIBLE);
+            write.setVisibility(all.isEmpty() ? GONE : VISIBLE);
+            index.removeAllViews();
+        }
         cards.removeAllViews();
         if (all.isEmpty()) {
             cards.addView(message("note", "A blank page", "Ideas, lists, things to remember. They are saved as you write.",
@@ -291,14 +328,17 @@ final class SideNotesPage extends SidePage {
         LinearLayout r = row();
         r.setGravity(Gravity.TOP);
         r.setClipChildren(false);
-        LinearLayout[] cols = { column(), column() };
-        for (LinearLayout c : cols)
-            c.setClipChildren(false);
-        r.addView(cols[0], lp(0, WRAP, 1f, 0, 0, dp(5), 0));
-        r.addView(cols[1], lp(0, WRAP, 1f, dp(5), 0, 0, 0));
-        float[] tall = { 0f, 0f };
+        LinearLayout[] cols = new LinearLayout[flat() ? Math.max(2, Math.min(all.size(), columns(0.7f, 285f))) : 2];
+        for (int i = 0; i < cols.length; i++) {
+            (cols[i] = column()).setClipChildren(false);
+            r.addView(cols[i], lp(0, WRAP, 1f, i == 0 ? 0 : dp(10), 0, 0, 0));
+        }
+        float[] tall = new float[cols.length];
         for (MainActivity.NoteInfo n : all) {
-            int c = tall[0] <= tall[1] ? 0 : 1;
+            int c = 0;
+            for (int i = 1; i < cols.length; i++)
+                if (tall[i] < tall[c])
+                    c = i;
             cols[c].addView(card(n), lp(MATCH, WRAP, 0, 0, 0, 0, dp(10)));
             tall[c] += 3f + Math.min(9, n.text.length() / 19f + n.text.split("\n", 10).length);
         }
@@ -482,9 +522,14 @@ final class SideNotesPage extends SidePage {
             strip.setHorizontalScrollBarEnabled(false);
             strip.setClipToPadding(false);
             strip.setPadding(dp(18), 0, dp(10), 0);
-            names = row();
-            strip.addView(names, new LayoutParams(WRAP, WRAP));
-            addView(strip, lp(MATCH, WRAP, 0, 0, dp(16), 0, 0));
+            if (index != null) {
+                names = column();
+                index.addView(names, new LayoutParams(MATCH, WRAP));
+            } else {
+                names = row();
+                strip.addView(names, new LayoutParams(WRAP, WRAP));
+                addView(strip, lp(MATCH, WRAP, 0, 0, dp(16), 0, 0));
+            }
             for (int i = 0; i < all.size(); i++)
                 if (all.get(i).id.equals(reading))
                     at = i;
@@ -518,7 +563,6 @@ final class SideNotesPage extends SidePage {
         /** The note in the middle has changed. */
         private void land() {
             reading = all.get(at).id;
-            headNote.setText((at + 1) + " of " + all.size());
             // At the ends the finger goes on to the home.
             stage.setTag(R.id.tag_own_swipe, (at > 0 ? 1 : 0) | (at < all.size() - 1 ? 2 : 0));
             names.removeAllViews();
@@ -527,7 +571,21 @@ final class SideNotesPage extends SidePage {
                 String[] s = parts(all.get(i));
                 String n = (s[0].isEmpty() ? s[1].replace('\n', ' ') : s[0]).trim();
                 TextView c = chip(n.length() > 24 ? n.substring(0, 23).trim() + "\u2026" : n, i == at, () -> go(k, 0));
+                if (index != null) {
+                    c.setGravity(Gravity.CENTER_VERTICAL);
+                    c.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    c.setLayoutParams(lp(MATCH, dp(40), 0, 0, 0, 0, dp(6)));
+                }
                 names.addView(c);
+            }
+            if (index != null) {
+                index.post(() -> {
+                    View c = names.getChildAt(at);
+                    if (c != null)
+                        index.smoothScrollTo(0, c.getTop() - (index.getHeight() - c.getHeight()) / 2);
+                });
+                place();
+                return;
             }
             strip.post(() -> {
                 View c = names.getChildAt(at);
@@ -568,7 +626,7 @@ final class SideNotesPage extends SidePage {
 
         private View sheet(MainActivity.NoteInfo n) {
             LinearLayout c = raise(column(), panel(n.pinned ? tint(accent, 0.2f) : card, 22));
-            c.setPadding(dp(24), dp(20), dp(24), dp(20));
+            c.setPadding(dp(flat() && large() ? 44 : 24), dp(20), dp(flat() && large() ? 44 : 24), dp(20));
             LinearLayout h = row();
             h.addView(label(date(n.timestamp), 14f, sub), lp(0, WRAP, 1f, 0, 0, 0, 0));
             android.widget.ImageView pinned = icon("pin", n.pinned ? link : faint, 19, 40, n.pinned ? "Unpin" : "Pin",

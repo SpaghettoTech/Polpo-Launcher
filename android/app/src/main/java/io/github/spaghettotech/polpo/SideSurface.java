@@ -28,6 +28,8 @@ final class SideSurface {
     /** Fill where no picture exists; translucent over a system wallpaper. */
     final int fill;
     final Bitmap image;
+    /** The person's own picture without the colour of the theme over it, or null. */
+    final Bitmap raw;
     /** Glass: follows the wallpaper. */
     final boolean live;
 
@@ -35,7 +37,17 @@ final class SideSurface {
         this(fill, image, false);
     }
 
+    /** The person's own background: the picture as it is shown, and as it was before. */
+    SideSurface(int fill, Bitmap image, Bitmap raw) {
+        this(fill, image, false, raw);
+    }
+
     SideSurface(int fill, Bitmap image, boolean live) {
+        this(fill, image, live, null);
+    }
+
+    private SideSurface(int fill, Bitmap image, boolean live, Bitmap raw) {
+        this.raw = raw;
         this.live = live && image != null;
         this.fill = fill;
         this.image = image;

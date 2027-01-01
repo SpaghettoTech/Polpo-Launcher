@@ -59,7 +59,7 @@ abstract class SidePage extends FrameLayout {
     final int side;
     final float d;
     boolean awake = false;
-    int top, bottom, ime;
+    int top, bottom, ime, leftEdge, rightEdge;
 
     SideSurface surface;
     int bg, text, sub, faint, line, card, accent, onAccent, link;
@@ -77,7 +77,7 @@ abstract class SidePage extends FrameLayout {
     /** Creates the views from scratch with the current colours. */
     final void rebuild() {
         text = host.text() | 0xFF000000;
-        surface = host.surface();
+        surface = host.surface(side < 0 ? 0 : 1);
         bg = surface.color;
         if (contrast(text, bg) < 3f)
             text = luminance(bg) > 0.4f ? 0xFF15171B : 0xFFF2F4F8;
@@ -94,6 +94,11 @@ abstract class SidePage extends FrameLayout {
         // On a picture they let it through, like the cards on the windows.
         line = surface.plain() ? mix(bg, text, 0.13f) : alpha(text, 0x2B);
         card = surface.plain() ? mix(bg, text, 0.075f) : alpha(text, 0x1A);
+        if (surface.raw != null) { // the person's own picture: more ink, and sheets of glass in the colour of the theme
+            sub = mix(bg, text, 0.80f);
+            faint = mix(bg, text, 0.52f);
+            card = alpha(pure(), 0x70);
+        }
         face = host.face();
         setBackground(surface.drawable());
         above = null;
@@ -107,7 +112,13 @@ abstract class SidePage extends FrameLayout {
     final void repaint() {
         if (surface == null || surface.plain())
             return;
-        SideSurface now = host.surface();
+        SideSurface now = host.surface(side < 0 ? 0 : 1);
+        if (now.raw != null && now.image == surface.image)
+            return;
+        if (now.raw != surface.raw) {
+            rebuild(); // the parts of the page took the picture too
+            return;
+        }
         // On the display a moving wallpaper only counts when the text needs it.
         if (now.plain() || (awake ? contrast(text, now.color) < 3.5f
                 : contrast(now.color, surface.color) > 1.25f)) {
@@ -169,8 +180,59 @@ abstract class SidePage extends FrameLayout {
         onSleep();
     }
 
-    final void setInsets(int top, int bottom, int ime) {
-        if (this.top == top && this.bottom == bottom && this.ime == ime)
+    /** On its side the parts of a page stand beside each other. */
+    final boolean flat() {
+        android.content.res.Configuration c = getResources().getConfiguration();
+        return c.screenWidthDp > c.screenHeightDp * 1.15f;
+    }
+
+    /** True when the page paints up to the edges of the screen by itself. */
+    boolean toTheEdges() {
+        return false;
+    }
+
+    /** The widest a column of text and cards gets; the rest stays free at its sides. */
+    int widest() {
+        return dp(flat() ? 1220 : 680);
+    }
+
+    /** Two parts beside each other, the left one with its share of the width; the space between is that of the cards. */
+    final LinearLayout pair(View left, View right, float share) {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setBaselineAligned(false);
+        r.setClipChildren(false);
+        r.addView(left, lp(0, MATCH, share, 0, 0, 0, 0));
+        r.addView(right, lp(0, MATCH, 1f - share, dp(-16), 0, 0, 0));
+        return r;
+    }
+
+    /** How many columns of about this width fit in a share of a wide page. */
+    final int columns(float share, float each) {
+        android.content.res.Configuration c = getResources().getConfiguration();
+        return Math.max(1, Math.round(Math.min(c.screenWidthDp - 40, 1220) * share / each));
+    }
+
+    /** A wide screen with room above and below too. */
+    final boolean large() {
+        return getResources().getConfiguration().smallestScreenWidthDp >= 600;
+    }
+
+    @Override
+    protected void onMeasure(int ws, int hs) {
+        boolean all = toTheEdges();
+        int w = MeasureSpec.getSize(ws), free = all ? 0 : Math.max(0, w - leftEdge - rightEdge - widest()) / 2;
+        int l = all ? 0 : leftEdge + free, r = all ? 0 : rightEdge + free;
+        if (getPaddingLeft() != l || getPaddingRight() != r)
+            setPadding(l, 0, r, 0);
+        super.onMeasure(ws, hs);
+    }
+
+    final void setInsets(int top, int bottom, int ime, int leftEdge, int rightEdge) {
+        if (this.leftEdge != leftEdge || this.rightEdge != rightEdge) {
+            this.leftEdge = leftEdge;
+            this.rightEdge = rightEdge;
+            requestLayout();
+        } else if (this.top == top && this.bottom == bottom && this.ime == ime)
             return;
         this.top = top;
         this.bottom = bottom;
@@ -333,14 +395,21 @@ abstract class SidePage extends FrameLayout {
         }
     }
 
+    /** The colour of the theme itself; over a picture of the person's own, bg is what the two give together. */
+    final int pure() {
+        return surface.raw != null ? surface.fill | 0xFF000000 : bg;
+    }
+
     /** A card with a breath of a tone; lets a picture behind it through. */
     final int tint(int color, float t) {
+        if (surface.raw != null)
+            return alpha(mix(pure(), color, t * 0.7f), 0xA0);
         return surface.plain() ? mix(card, color, t) : alpha(mix(text, color, 0.8f), Math.round(26 + 170 * t));
     }
 
     /** The same card without transparency, for cards that lie on each other. */
     final int solid(int color, float t) {
-        return mix(mix(bg, text, 0.085f), color, t);
+        return mix(mix(pure(), text, 0.085f), color, t);
     }
 
     /** The ink that can be read on a colour. */
@@ -393,6 +462,23 @@ abstract class SidePage extends FrameLayout {
         words.addView(headTitle, lp(MATCH, dp(40), 0, 0, 0, 0, 0));
         headNote = single(label(note, 15f, sub));
         words.addView(headNote, lp(MATCH, WRAP, 0, 0, dp(1), 0, 0));
+        if (flat()) {
+            // In the narrow part at the left the keys go below the words.
+            h.setOrientation(LinearLayout.VERTICAL);
+            h.setGravity(Gravity.START);
+            h.addView(words, lp(MATCH, WRAP, 0, 0, 0, 0, 0));
+            LinearLayout r = row();
+            r.setClipChildren(false);
+            for (View k : keys) {
+                ((LinearLayout.LayoutParams) k.getLayoutParams()).setMargins(0, 0, dp(8), 0);
+                r.addView(k);
+            }
+            h.setClipChildren(false);
+            if (keys.length > 0)
+                h.addView(r, lp(WRAP, WRAP, 0, 0, dp(16), 0, 0));
+            h.setPadding(dp(18), 0, dp(18), 0);
+            return h;
+        }
         h.addView(words, lp(0, WRAP, 1f, 0, 0, dp(6), 0));
         for (View k : keys)
             h.addView(k);
@@ -482,7 +568,7 @@ abstract class SidePage extends FrameLayout {
     }
 
     final EditText field(String hint, float sp) {
-        EditText e = new EditText(getContext());
+        EditText e = new Field(getContext());
         e.setBackground(null);
         e.setHint(hint);
         e.setHintTextColor(faint);

@@ -13,7 +13,6 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
 
 /**
  * Motion of the floating windows (1.22.0). One clock drives position, clip and
@@ -145,11 +144,7 @@ final class WindowMotion {
         int[] at = new int[2];
         v.getLocationOnScreen(at);
         final float screenX = at[0];
-        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-        a.setInterpolator(new LinearInterpolator());
-        a.setDuration(Math.max(60L, Math.round(time(style) * (enter ? 1f : 0.72f) * speed)));
-        a.addUpdateListener(x -> {
-            float t = (float) x.getAnimatedValue();
+        SoftClock a = new SoftClock(v.getContext(), Math.max(60f, time(style) * (enter ? 1f : 0.72f) * speed), t -> {
             step(v, style, t, enter, side, screenX);
             if (fx != null)
                 fx.at(t);
