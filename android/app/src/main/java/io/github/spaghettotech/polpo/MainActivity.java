@@ -4542,7 +4542,9 @@ public class MainActivity extends AppCompatActivity {
             Integer floatingOverride = getTextElementOverride(TEXT_ELEMENT_FLOATING_TERMINAL_OUTPUT);
             if (floatingOverride != null)
                 return floatingOverride;
-            return getTermColor(role);
+            // The lines stand on the window, not on the wallpaper: they are
+            // as dark or light as the rest of its text.
+            return role == 3 || !isDarkMode ? getEffectiveFloatingTextColor() : getTermColor(role);
         }
         Integer override = getTextElementOverride(TEXT_ELEMENT_TERMINAL_OUTPUT);
         if (override != null)
@@ -8393,13 +8395,22 @@ public class MainActivity extends AppCompatActivity {
             applySideScreenBars();
             return;
         }
+        // Without a top bar the icons of the phone stand on the home itself.
+        boolean bare = !isElementVisible(ELEMENT_TOP_BAR);
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(LcdSkin.modern()
                 ? LcdSkin.light() : !isDarkMode);
         if (LcdSkin.modern()) {
             // The painted background runs on behind the system bar.
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(
-                    LcdSkin.light());
+                    bare ? !isDarkMode : LcdSkin.light());
+            return;
+        }
+        if (bare) {
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            c.setAppearanceLightStatusBars(isHomeEdgeBright(true));
+            c.setAppearanceLightNavigationBars(isHomeEdgeBright(false));
             return;
         }
         int effective = compositeOverLauncherBg(topBarColor);
@@ -8407,6 +8418,26 @@ public class MainActivity extends AppCompatActivity {
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
                 getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(!isColorDark(effective));
+    }
+
+    /** Whether the background behind the status bar (or the navigation bar) is bright. */
+    private boolean isHomeEdgeBright(boolean top) {
+        if (LcdSkin.on())
+            return !isColorDark(LcdSkin.paper());
+        Drawable d = ivWallpaper != null && ivWallpaper.getVisibility() == View.VISIBLE
+                ? ivWallpaper.getDrawable() : null;
+        Bitmap b = d instanceof BitmapDrawable ? ((BitmapDrawable) d).getBitmap() : null;
+        if (b == null || b.isRecycled() || b.getConfig() == Bitmap.Config.HARDWARE)
+            return !isDarkMode;
+        float r = 0, g = 0, l = 0;
+        int y = top ? b.getHeight() / 50 : b.getHeight() - 1 - b.getHeight() / 50;
+        for (int i = 0; i < 24; i++) {
+            int c = b.getPixel((int) ((i + 0.5f) / 24 * b.getWidth()), y);
+            r += Color.red(c) / 24f;
+            g += Color.green(c) / 24f;
+            l += Color.blue(c) / 24f;
+        }
+        return !isColorDark(Color.rgb((int) r, (int) g, (int) l));
     }
 
     private void applyStatusBarAppearance() {
@@ -9569,6 +9600,8 @@ public class MainActivity extends AppCompatActivity {
                 && Math.abs(stillBlurSigma - GlBlurPipeline.sigmaForRadius(bgBlurRadiusPx)) < 0.01f)
             shown = stillBlurBitmap;
         ivWallpaper.setImageBitmap(shown);
+        if (!isElementVisible(ELEMENT_TOP_BAR))
+            applyStatusBarAppearance();
         if (bgBlurUserActive) {
             mainHandler.removeCallbacks(bgBlurTickRunnable);
             mainHandler.post(bgBlurTickRunnable);
@@ -17857,6 +17890,8 @@ public class MainActivity extends AppCompatActivity {
 
         // ── OUTPUT SCROLLVIEW ────────────────────────────────────────────────
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            sv.setDefaultFocusHighlightEnabled(false); // no light panel behind the lines with a keyboard
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
@@ -28808,6 +28843,7 @@ public class MainActivity extends AppCompatActivity {
         View topBar = findViewById(R.id.topBar);
         if (topBar != null)
             topBar.setVisibility(isElementVisible(ELEMENT_TOP_BAR) ? View.VISIBLE : View.GONE);
+        applyStatusBarAppearance();
         applyTopBarContentInset();
 
         View sidebar = findViewById(R.id.commandBar);

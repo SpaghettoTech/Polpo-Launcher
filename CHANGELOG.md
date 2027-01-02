@@ -1,14 +1,9 @@
 # Changelog
 
-## What's New in 1.48.1
+## What's New in 1.48.2
 
-- **Modern is the default home for new installations.** Terminal stands next to it on the first screen and in Customisation > Home layout. Updating changes nothing on your home.
-- **Fixed:** `default`, `backup` and `restore` typed in the floating terminal started a web search.
-
-## What's New in 1.48.0
-
-- **Two homes to start from: Terminal and Modern.**
-  - *Terminal* is the command line, the notifications and the sidebar of commands. *Modern* is made of widgets: clock, weather, calendar, music and your favourite apps.
+- **Two homes to start from: Modern and Terminal.**
+  - *Modern*, the default for new installations, is made of widgets: clock, weather, calendar, music and your favourite apps. *Terminal* is the command line, the notifications and the sidebar of commands.
   - A new installation asks which one. After that it is in Customisation > Home layout.
   - They are starting points: every part can be switched on or off in both, and mixed.
   - Each mode remembers its own home, so changing mode and coming back loses nothing. It can also be started again from the beginning, and that can be undone.
@@ -17,6 +12,10 @@
 - **Favourite apps widget:** the icons take the size that fits the widget. Customisation > Widgets > Largest app icon sets a limit.
 - **Hold an empty spot of the home** to open Customisation.
 - **Fixed:** after turning the phone sideways and back, widgets could come back in a different place or size.
+- **Fixed:** with the top bar hidden, as on the Modern home, the phone's hour and icons stayed white on light themes and bright wallpapers.
+- **Fixed:** `default`, `backup` and `restore` typed in the floating terminal started a web search.
+- **Fixed:** a light panel showed behind the lines of the floating terminal when a keyboard was attached.
+- **Fixed:** on light themes the commands already typed in the floating terminal were almost invisible.
 
 ## What's New in 1.47.0
 
