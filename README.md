@@ -14,7 +14,7 @@
 
 [**Download the latest version**](../../releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](../../issues)
 
-<p align="center"><a href="docs/polpo-launcher.mp4"><img src="docs/images/tour.webp" width="320" alt="Overview: the music screen, windows opened by typing, the weather growing to full screen over sea, city, forest and mountain, and one home in many themes"></a></p>
+<p align="center"><a href="docs/polpo-launcher.mp4"><img src="docs/images/tour.webp" width="320" alt="Overview: the music screen, windows opened by typing in the terminal, the weather growing to full screen over sea, city, forest and mountain, and one home in many themes"></a></p>
 
 <p align="center"><sub>An animation made to show the app, not a screen recording. <a href="docs/polpo-launcher.mp4">Watch it in full quality</a>.</sub></p>
 
@@ -23,6 +23,8 @@
 Two homes to start from. **Modern**, the default, is made of widgets: clock, weather, calendar, music and your favourite apps. **Terminal** is the command line, the notifications and a sidebar of commands.
 
 Every part can be switched on or off in both, and mixed. Each one remembers how you left it, so you can go from one to the other in Customisation > Home layout without losing anything.
+
+<p align="center"><img src="docs/images/modes.webp" alt="The two homes side by side: Modern with clock, weather, calendar, music and a row of apps, Terminal with notifications, a sidebar of commands and a prompt"></p>
 
 ## A command line that knows your phone
 
@@ -43,19 +45,19 @@ An app's name opens it. A command does the rest, and anything else can be search
 
 Move them, resize them, keep several open. Minimise one and it waits on the edge of the screen, over any app you are using.
 
-<p align="center"><img src="docs/images/windows.webp" alt="Floating windows: calendar and notes together, the app list, and the settings"></p>
+<p align="center"><img src="docs/images/windows.webp" alt="Floating windows over the Modern home: calendar and notes together, the terminal, and the settings"></p>
 
 ## A screen on each side
 
 Swipe left or right from the home. Choose what each side shows: music, notifications, web search, weather, calendar or notes. Each has several styles, and can stand on your own wallpaper or photo, blurred, with a different one for each side.
 
-<p align="center"><img src="docs/images/side-screens.webp" alt="Side screens: music player, calendar with the date, weather, notes and calendar of the month"></p>
+<p align="center"><img src="docs/images/side-screens.webp" alt="Side screens: music player, calendar of the week, weather, notes and notifications"></p>
 
 ## Upright, on its side, unfolded
 
 On a tablet, a foldable or a phone turned on its side, the home lays itself out again: hour and apps at the left, widgets on one even grid. Change it by hand and that shape of screen keeps its own arrangement.
 
-<p align="center"><img src="docs/images/tablet.webp" alt="The home on a tablet: clock, calendar, apps, a beach landscape, weather, notifications and notes on an even grid"></p>
+<p align="center"><img src="docs/images/tablet.webp" alt="The home on a tablet: clock, calendar, apps, a beach landscape, weather, music and notes on an even grid"></p>
 
 ## One theme, everywhere
 
