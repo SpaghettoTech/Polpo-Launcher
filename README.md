@@ -4,13 +4,13 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-8.0%2B-0E2E38" alt="Android 8.0 or later">
-  <img src="https://img.shields.io/badge/version-1.47.0-0E2E38" alt="Version 1.47.0">
+  <img src="https://img.shields.io/badge/version-1.48.1-0E2E38" alt="Version 1.48.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-0E2E38" alt="Licence: PolyForm Noncommercial"></a>
 </p>
 
 # Polpo Launcher
 
-**Type a command or the name of an app, and it opens.** Polpo is a home screen for Android phones built around a terminal, with widgets, floating windows and side screens that all follow one theme.
+**Type a command or the name of an app, and it opens.** Polpo is a home screen for Android phones with a terminal inside, and widgets, floating windows and side screens that all follow one theme.
 
 [**Download the latest version**](../../releases/latest) · [What's new](CHANGELOG.md) · [Report a problem](../../issues)
 
@@ -18,7 +18,15 @@
 
 <p align="center"><sub>An animation made to show the app, not a screen recording. <a href="docs/polpo-launcher.mp4">Watch it in full quality</a>.</sub></p>
 
+## Modern or Terminal
+
+Two homes to start from. **Modern**, the default, is made of widgets: clock, weather, calendar, music and your favourite apps. **Terminal** is the command line, the notifications and a sidebar of commands.
+
+Every part can be switched on or off in both, and mixed. Each one remembers how you left it, so you can go from one to the other in Customisation > Home layout without losing anything.
+
 ## A command line that knows your phone
+
+On the Terminal home it is always there. On the Modern one, tap an empty spot.
 
 An app's name opens it. A command does the rest, and anything else can be searched on the web.
 
@@ -68,7 +76,7 @@ Eleven animated landscapes, from a city to an arctic bay, under the sky outside 
 ## Install
 
 1. Download the APK from the [latest release](../../releases/latest) on your phone and open it. Android may ask you to allow installs from your browser.
-2. Open Polpo Launcher and type `default` to make it your home screen.
+2. Open Polpo Launcher and choose your home. Then tap an empty spot and type `default` to make it your home screen.
 3. Type `help` to see the permissions. Each one serves a feature, so you can grant only those you need.
 
 The interface is in English. Release APKs are for ARM phones.

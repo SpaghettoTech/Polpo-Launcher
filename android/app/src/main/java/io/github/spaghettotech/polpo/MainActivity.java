@@ -598,6 +598,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ─── Divider customization ───────────────────────────────────────────────
+    /** Which lines are drawn: none, those between two parts that meet, or the ones chosen below. */
+    private static final int LINES_NONE = 0, LINES_AUTO = 1, LINES_CHOSEN = 2;
+    private int linesMode = LINES_AUTO;
+    private boolean linesFaded = false;
     private boolean showDivTopBar = true;
     private boolean showDivMain = true;
     private boolean showDivVert = true;
@@ -1080,6 +1084,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int WIDGET_PHOTO_REQ = 777, SIDE_PHOTO_REQ = 778; // and 779, the right side
     /** Favourite apps widget: icons only. */
     private boolean widgetHideAppNames = false;
+    /** The largest an icon of the favourite apps may be, in dp; 0 = as large as the widget allows. */
+    private int widgetIconMax = 0;
+    private static final int ICON_MAX_LEAST = 24, ICON_MAX_FREE = 121;
     private final Runnable widgetRectsRunnable = this::applyWidgetRects;
     private final Runnable widgetStopwatchTick = new Runnable() {
         @Override
@@ -1852,6 +1859,7 @@ public class MainActivity extends AppCompatActivity {
         prefs = getSharedPreferences("polpo_prefs", MODE_PRIVATE);
         // Bundle the shipped default preset and apply it once, before the
         // first loadSettings(), so every surface starts with the right look.
+        settleHomeMode();
         installBundledDefaultPreset();
         launcherFontPreset = prefs.getString("launcher_font", "monospace");
         if (launcherFontPreset == null)
@@ -1994,7 +2002,10 @@ public class MainActivity extends AppCompatActivity {
 
         syncHandler.removeCallbacks(syncRunnable);
         mainHandler.postDelayed(this::updateNotificationArea, 300);
-        mainHandler.postDelayed(this::checkAndRequestPermissions, 2000);
+        if (prefs.getBoolean(HomeMode.ASK, false))
+            showHomeModeChooser(); // the permissions come after the answer
+        else
+            mainHandler.postDelayed(this::checkAndRequestPermissions, 2000);
         mainHandler.postDelayed(() -> mapStore().prepare(isColorDark(getEffectiveMapBaseColor())), 10_000);
 
         // Setup top bar glow and maps section
@@ -2966,6 +2977,10 @@ public class MainActivity extends AppCompatActivity {
     public void onBackPressed() {
         // Floating windows are closed ONLY by their own ✕ button — NOT by back gesture
         // Only handle non-floating-window back actions here
+        if (homeModeChooser != null) {
+            chooseHomeMode(HomeMode.MODERN); // the default, for who does not want to choose
+            return;
+        }
         if (layoutEditorActive) {
             stopLayoutEditor();
             return;
@@ -5301,6 +5316,10 @@ public class MainActivity extends AppCompatActivity {
      * cache a fraction of its former memory.
      */
     private android.graphics.drawable.Drawable scaleAppIcon(android.graphics.drawable.Drawable raw, String pkg) {
+        return scaleAppIcon(raw, pkg, dpToPx(APP_ICON_CACHE_DP));
+    }
+
+    private android.graphics.drawable.Drawable scaleAppIcon(android.graphics.drawable.Drawable raw, String pkg, int size) {
         if (raw == null)
             return null;
         int skin = LcdSkin.active;
@@ -5317,14 +5336,13 @@ public class MainActivity extends AppCompatActivity {
         if (look[0] != AppIconArt.REAL) {
             try {
                 android.graphics.drawable.BitmapDrawable own = new android.graphics.drawable.BitmapDrawable(
-                        getResources(), AppIconArt.draw(raw, look[0], dpToPx(APP_ICON_CACHE_DP), look[1], look[2],
+                        getResources(), AppIconArt.draw(raw, look[0], size, look[1], look[2],
                                 look[3]));
                 own.setFilterBitmap(true);
                 return own;
             } catch (Throwable ignored) {
             }
         }
-        int size = dpToPx(APP_ICON_CACHE_DP);
         int iw = raw.getIntrinsicWidth();
         int ih = raw.getIntrinsicHeight();
         if (raw instanceof android.graphics.drawable.BitmapDrawable && iw > 0 && ih > 0
@@ -7862,6 +7880,8 @@ public class MainActivity extends AppCompatActivity {
         widgetBorderColor = prefs.contains(WIDGET_BORDER_PREF)
                 ? (Integer) prefs.getInt(WIDGET_BORDER_PREF, 0) : null;
         // Divider customization
+        linesMode = Math.max(0, Math.min(2, prefs.getInt("lines_mode", LINES_AUTO)));
+        linesFaded = prefs.getBoolean("lines_faded", false);
         showDivTopBar = prefs.getBoolean("show_div_top", true);
         showDivMain = prefs.getBoolean("show_div_main", true);
         showDivVert = prefs.getBoolean("show_div_vert", true);
@@ -8087,6 +8107,8 @@ public class MainActivity extends AppCompatActivity {
                 .putInt("button_shape_preset", buttonShapePreset)
                 .putFloat("button_border_width", buttonBorderWidth)
                 // Custom UI element colors
+                .putInt("lines_mode", linesMode)
+                .putBoolean("lines_faded", linesFaded)
                 .putBoolean("show_div_top", showDivTopBar)
                 .putBoolean("show_div_main", showDivMain)
                 .putBoolean("show_div_vert", showDivVert)
@@ -9807,6 +9829,25 @@ public class MainActivity extends AppCompatActivity {
      */
     private void applyHideInputBarTapListener() {
         boolean hidden = isHomeInputBarHidden();
+        // A home without the command bar needs a way to its settings.
+        View.OnLongClickListener settings = v -> {
+            if (layoutEditorActive || hasAnyFloatingWindowOpen() || sideScreens != null && sideScreens.isOpen())
+                return false;
+            mainHandler.removeCallbacks(homeSingleTap);
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            showCustomisationPanel();
+            return true;
+        };
+        View ground = findViewById(R.id.rootLayout);
+        if (ground != null)
+            ground.setOnLongClickListener(settings);
+        // The terminal looks like an empty home most of the time.
+        if (terminalScroll != null)
+            terminalScroll.setOnLongClickListener(settings);
+        if (terminalOutput != null)
+            terminalOutput.setOnLongClickListener(settings);
+        if (leftSidebarTapCatcher != null)
+            leftSidebarTapCatcher.setOnLongClickListener(settings);
 
         View emptyZone = leftSidebarTapCatcher;
         if (emptyZone != null) {
@@ -10057,14 +10098,14 @@ public class MainActivity extends AppCompatActivity {
         if (modern) {
             View top = findViewById(R.id.topDivider), side = findViewById(R.id.vertDivider);
             if (top != null) {
-                boolean show = (paper || analog) && isElementVisible(ELEMENT_TOP_BAR);
+                boolean show = (paper || analog) && linesMode != LINES_NONE && isElementVisible(ELEMENT_TOP_BAR);
                 top.setVisibility(show ? View.VISIBLE : View.GONE);
                 top.setBackground(!show ? null : paper ? new SkinArt.Rule(LcdSkin.ink(), 1.25f, Gravity.CENTER_VERTICAL, 14, 14)
                         : new SkinArt.Seam());
                 applyTopBarContentInset();
             }
             if (side != null) {
-                boolean show = analog && isElementVisible(ELEMENT_SIDEBAR);
+                boolean show = analog && linesMode != LINES_NONE && isElementVisible(ELEMENT_SIDEBAR);
                 side.setVisibility(show ? View.VISIBLE : View.GONE);
                 if (show)
                     side.setBackground(new SkinArt.Seam());
@@ -10092,6 +10133,91 @@ public class MainActivity extends AppCompatActivity {
 
     private static boolean cyberKey() {
         return LcdSkin.cyber(LcdSkin.active);
+    }
+
+    /** One line of the home, or none. */
+    private void line(int id, boolean show, boolean across) {
+        View v = findViewById(id);
+        if (v == null)
+            return;
+        int wanted = show ? View.VISIBLE : View.GONE;
+        if (v.getVisibility() != wanted)
+            v.setVisibility(wanted);
+        if (show)
+            paintLine(v, across);
+    }
+
+    private void paintLine(View v, boolean across) {
+        int c = getEffectiveDividerColor();
+        if (!linesFaded) {
+            v.setBackgroundColor(c);
+            return;
+        }
+        int none = withAlpha(c, 0);
+        v.setBackground(new android.graphics.drawable.InsetDrawable(new GradientDrawable(across
+                ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { none, c, c, none }), 0));
+    }
+
+    /**
+     * The lines between the parts of the home. Left to themselves they stand
+     * only where two parts that are both shown really meet: a part that is
+     * hidden or moved away takes its line with it, and there are never two in
+     * a row.
+     */
+    private void applyLines() {
+        boolean chosen = linesMode == LINES_CHOSEN, auto = linesMode == LINES_AUTO, flat = layoutSidebarHorizontal;
+        boolean top = isElementVisible(ELEMENT_TOP_BAR), bar = isElementVisible(ELEMENT_SIDEBAR);
+        boolean clock = isElementVisible(ELEMENT_SIDEBAR_CLOCK), buttons = isElementVisible(ELEMENT_SIDEBAR_BUTTONS);
+        // Notes and Calendar are rendered inside the notification panel, so
+        // the line must follow the panel, not only its visibility switch.
+        boolean panels = isElementVisible(ELEMENT_NOTIFICATIONS) || isNotesMode || isCalendarMode
+                || isElementVisible(ELEMENT_TERMINAL);
+        boolean player = mediaSidebarSection != null && mediaSidebarSection.getVisibility() == View.VISIBLE;
+        // Moved by hand, the groups of the bar stand apart.
+        boolean stacked = !flat && layoutClockTop < 0f && layoutMediaTop < 0f && layoutButtonsTop < 0f;
+
+        if (!LcdSkin.modern()) { // those have lines of their own, see applySkinChrome
+            line(R.id.topDivider, top && (chosen ? showDivTopBar : auto && (panels || bar)), true);
+            applyTopBarContentInset();
+            line(R.id.vertDivider, bar && (chosen ? showDivVert : auto && panelMeetsBar()), flat);
+            line(R.id.sidebarDivider1, clock && !flat
+                    && (chosen ? showDivSidebar1 : auto && stacked && (buttons || player)), true);
+            line(R.id.mediaSidebarDivTop, chosen && showDivMediaTop, true);
+            line(R.id.mediaSidebarDivBot, chosen ? showDivMediaBot : auto && stacked && buttons, true);
+            // Decorations of the vertical column: in a row they would take the
+            // whole width from the buttons.
+            line(R.id.sidebarFinalDiv, chosen && showDivFinal && !flat, true);
+            TextView foot = findViewById(R.id.sidebarBottomDivider);
+            if (foot != null) {
+                foot.setVisibility(chosen && showDivBottom && !flat ? View.VISIBLE : View.GONE);
+                foot.setTextColor(getEffectiveDividerColor());
+            }
+        }
+        line(R.id.mediaDivider1, chosen ? showDivMedia1 : auto, true);
+        line(R.id.mediaDivider2, chosen && showDivMedia2, true);
+        // This one exists only where the two panels touch: applyLeftColumnDivider.
+        View main = findViewById(R.id.mainDivider);
+        if (main != null && !mainLineWanted())
+            main.setVisibility(View.GONE);
+    }
+
+    private boolean mainLineWanted() {
+        return linesMode == LINES_AUTO || linesMode == LINES_CHOSEN && showDivMain;
+    }
+
+    /** One of the panels reaches the command bar, and the bar has something in it. */
+    private boolean panelMeetsBar() {
+        if (isSidebarMidPlaced() || !isElementVisible(ELEMENT_SIDEBAR_CLOCK) && !isElementVisible(ELEMENT_SIDEBAR_BUTTONS))
+            return false;
+        boolean a = isElementVisible(ELEMENT_NOTIFICATIONS) || isNotesMode || isCalendarMode,
+                b = isElementVisible(ELEMENT_TERMINAL), end = getSidebarCrossFraction() >= 0.5f;
+        float[] r = shownPanels(a && b);
+        int at = layoutSidebarHorizontal ? 1 : 0;
+        for (int i = 0; i < 2; i++)
+            if ((i == 0 ? a : b) && (end ? r[i * 4 + at] + r[i * 4 + at + 2] > 0.97f : r[i * 4 + at] < 0.03f))
+                return true;
+        return false;
     }
 
     private void applySidebarStyling(int p) {
@@ -10139,99 +10265,10 @@ public class MainActivity extends AppCompatActivity {
                 ? customMediaCardColor
                 : Color.argb(alphaLow, Color.red(p), Color.green(p), Color.blue(p));
 
-        // ─── Dividers: visibilità + colore custom ────────────────────────────
-        int effectiveDivColor = getEffectiveDividerColor();
-
-        boolean showTopBar = isElementVisible(ELEMENT_TOP_BAR);
-        boolean showSidebar = isElementVisible(ELEMENT_SIDEBAR);
-        boolean showClock = isElementVisible(ELEMENT_SIDEBAR_CLOCK);
-        // Notes and Calendar are rendered inside the notification panel, so
-        // the divider must follow the panel, not only its visibility switch.
-        boolean showNotifications = isElementVisible(ELEMENT_NOTIFICATIONS)
-                || isNotesMode || isCalendarMode;
-        boolean showTerminal = isElementVisible(ELEMENT_TERMINAL);
-        View hv = findViewById(R.id.mainDivider);
-        if (hv != null) {
-            boolean show = showDivMain && showNotifications && showTerminal;
-            if (!show) {
-                hv.setVisibility(View.GONE);
-            } else {
-                // Visibility is owned by applyLeftColumnDivider: the line only
-                // exists where the two free rectangles actually touch. Setting
-                // it VISIBLE here would resurrect a stale line after a move.
-                hv.setBackgroundColor(effectiveDivColor);
-            }
-        }
-
-        View td = findViewById(R.id.topDivider);
-        if (td != null) {
-            boolean show = showDivTopBar && showTopBar;
-            td.setVisibility(show ? View.VISIBLE : View.GONE);
-            applyTopBarContentInset();
-            if (show)
-                td.setBackgroundColor(effectiveDivColor);
-        }
-        View vd = findViewById(R.id.vertDivider);
-        if (vd != null) {
-            boolean show = showDivVert && showSidebar;
-            vd.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show)
-                vd.setBackgroundColor(effectiveDivColor);
-        }
+        applyLines();
         View sh = findViewById(R.id.sidebarHeader);
         if (sh != null)
             sh.setBackgroundColor(sidebarHeaderColor);
-        View sd1 = findViewById(R.id.sidebarDivider1);
-        if (sd1 != null) {
-            // In horizontal mode the clock fills the bar thickness, so its
-            // divider would float mid-block instead of sitting at the edge.
-            boolean show = showDivSidebar1 && showClock && !layoutSidebarHorizontal;
-            sd1.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show)
-                sd1.setBackgroundColor(effectiveDivColor);
-        }
-        View md1 = findViewById(R.id.mediaDivider1);
-        if (md1 != null) {
-            md1.setVisibility(showDivMedia1 ? View.VISIBLE : View.GONE);
-            if (showDivMedia1)
-                md1.setBackgroundColor(effectiveDivColor);
-        }
-        View md2 = findViewById(R.id.mediaDivider2);
-        if (md2 != null) {
-            md2.setVisibility(showDivMedia2 ? View.VISIBLE : View.GONE);
-            if (showDivMedia2)
-                md2.setBackgroundColor(effectiveDivColor);
-        }
-        View mdt = findViewById(R.id.mediaSidebarDivTop);
-        if (mdt != null) {
-            mdt.setVisibility(showDivMediaTop ? View.VISIBLE : View.GONE);
-            if (showDivMediaTop)
-                mdt.setBackgroundColor(effectiveDivColor);
-        }
-        View mdb = findViewById(R.id.mediaSidebarDivBot);
-        if (mdb != null) {
-            mdb.setVisibility(showDivMediaBot ? View.VISIBLE : View.GONE);
-            if (showDivMediaBot)
-                mdb.setBackgroundColor(effectiveDivColor);
-        }
-        View sfd = findViewById(R.id.sidebarFinalDiv);
-        if (sfd != null) {
-            // The final/bottom dividers are decorations of the vertical
-            // column. In horizontal mode they are match_parent children of a
-            // horizontal row and would steal the whole width from the chip
-            // scroller, so they must stay gone there.
-            boolean show = showDivFinal && !layoutSidebarHorizontal;
-            sfd.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show)
-                sfd.setBackgroundColor(effectiveDivColor);
-        }
-        TextView sbd = findViewById(R.id.sidebarBottomDivider);
-        if (sbd != null) {
-            boolean show = showDivBottom && !layoutSidebarHorizontal;
-            sbd.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show)
-                sbd.setTextColor(getEffectiveDividerColor());
-        }
 
         // Media sidebar container
         View msc = findViewById(R.id.mediaSidebarContainer);
@@ -10854,6 +10891,8 @@ public class MainActivity extends AppCompatActivity {
      * action is always available in Settings > Floating Windows.
      */
     private void maybePromptFloatingOverlayService() {
+        if (prefs.getBoolean(HomeMode.ASK, false))
+            return; // one question at a time: first which home
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
             return;
         if (prefs == null || prefs.getBoolean("floating_overlay_a11y_prompted", false))
@@ -18177,6 +18216,18 @@ public class MainActivity extends AppCompatActivity {
             case "exit":
                 dismissFloatingTerminalWindow();
                 return;
+            case "default":
+                minimizeAllFloatingWindowsImmediately(); // the phone's own page opens
+                promptSetDefaultLauncher();
+                return;
+            case "backup":
+                minimizeAllFloatingWindowsImmediately();
+                saveAllSettings();
+                return;
+            case "restore":
+                minimizeAllFloatingWindowsImmediately();
+                restoreAllSettings();
+                return;
             case "media":
             case "player":
                 showFloatingMediaWindow();
@@ -18874,7 +18925,7 @@ public class MainActivity extends AppCompatActivity {
             { "Colours & font", "Colour of every element and text, borders", "drop", "LOOK" },
             { "Wallpaper", "Image, video, colour or gradient", "image", "LOOK" },
             { "Animations", "How windows and menus move", "motion", "LOOK" },
-            { "Home layout", "Move and resize, sidebar, what is shown", "layout", "HOME" },
+            { "Home layout", "Terminal or Modern, move and resize, what is shown", "layout", "HOME" },
             { "Widgets", "Choose, arrange, style and content", "widgets", "HOME" },
             { "Side screens", "Left and right screens, styles, background", "sides", "HOME" },
             { "Command buttons", "Which ones are shown, shape and border", "button", "HOME" },
@@ -18888,7 +18939,7 @@ public class MainActivity extends AppCompatActivity {
             "color colors typeface text transparency opacity",
             "background video photo gallery picture gradient live",
             "motion transition speed effect",
-            "position size drag editor hide show divider line full screen typing bar glow orientation rotate rotation landscape portrait lock tablet fold",
+            "mode terminal modern widgets start position size drag editor hide show divider line full screen typing bar glow orientation rotate rotation landscape portrait lock tablet fold",
             "photo clock weather notes calendar pin favourite",
             "swipe pages music search calendar notes transition",
             "commands chips sidebar",
@@ -19366,6 +19417,7 @@ public class MainActivity extends AppCompatActivity {
                 addAnimationSection(content, textClr, rowHover, divColor, headerColor);
                 break;
             case CUSTOM_TAB_LAYOUT:
+                addHomeModeSection(content, textClr, rowHover, divColor, headerColor);
                 addLayoutEditorSection(content, textClr, rowHover, divColor, headerColor);
                 addElementVisibilitySection(content, textClr, rowHover, divColor, headerColor);
                 addBarsSection(content, textClr, rowHover, divColor, headerColor);
@@ -19479,98 +19531,49 @@ public class MainActivity extends AppCompatActivity {
     /** Lines between the parts of the home. */
     private void addDividersSection(LinearLayout content, int textClr,
             int rowHover, int divColor, int headerColor) {
-        addPanelSection(content, "DIVIDER LINES", headerColor, divColor);
+        addPanelSection(content, "LINES", headerColor, divColor);
+        String[] names = { "No lines", "Where two parts meet", "Chosen one by one" };
+        for (int i : new int[] { LINES_AUTO, LINES_NONE, LINES_CHOSEN })
+            addPanelRow(content, (linesMode == i ? RAD_ON : RAD_OFF) + names[i], textClr, rowHover, () -> {
+                linesMode = i;
+                linesChanged();
+            });
+        if (linesMode == LINES_AUTO)
+            addPanelHint(content, "A line comes and goes with the parts it divides: hide one or move it away,"
+                    + " and its line goes too.");
+        if (linesMode == LINES_CHOSEN) {
+            addLineRow(content, "Under the top bar", showDivTopBar, textClr, rowHover, () -> showDivTopBar = !showDivTopBar);
+            addLineRow(content, "Between notifications and terminal", showDivMain, textClr, rowHover, () -> showDivMain = !showDivMain);
+            addLineRow(content, "Beside the sidebar", showDivVert, textClr, rowHover, () -> showDivVert = !showDivVert);
+            addLineRow(content, "Under the sidebar clock", showDivSidebar1, textClr, rowHover, () -> showDivSidebar1 = !showDivSidebar1);
+            addLineRow(content, "Above the sidebar player", showDivMediaTop, textClr, rowHover, () -> showDivMediaTop = !showDivMediaTop);
+            addLineRow(content, "Under the sidebar player", showDivMediaBot, textClr, rowHover, () -> showDivMediaBot = !showDivMediaBot);
+            addLineRow(content, "Above the notification media bar", showDivMedia1, textClr, rowHover, () -> showDivMedia1 = !showDivMedia1);
+            addLineRow(content, "Under the notification media bar", showDivMedia2, textClr, rowHover, () -> showDivMedia2 = !showDivMedia2);
+            addLineRow(content, "At the end of the sidebar", showDivFinal, textClr, rowHover, () -> showDivFinal = !showDivFinal);
+            addLineRow(content, "Short mark at the end of the sidebar", showDivBottom, textClr, rowHover, () -> showDivBottom = !showDivBottom);
+        }
+        if (linesMode != LINES_NONE) {
+            addPanelRow(content, (linesFaded ? TGL_ON : TGL_OFF) + "Fade out at the ends", textClr, rowHover, () -> {
+                linesFaded = !linesFaded;
+                linesChanged();
+            });
+            addColorLink(content, "Line colour", COLOR_TARGET_DIVIDER, textClr, rowHover);
+        }
+    }
 
-        addPanelRow(content, "  " + (showDivTopBar ? TGL_ON : TGL_OFF) + "Top Bar Divider",
-                textClr, rowHover, () -> {
-                    showDivTopBar = !showDivTopBar;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivMain ? TGL_ON : TGL_OFF) + "Horizontal Divider",
-                textClr, rowHover, () -> {
-                    showDivMain = !showDivMain;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivVert ? TGL_ON : TGL_OFF) + "Vertical Divider",
-                textClr, rowHover, () -> {
-                    showDivVert = !showDivVert;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivSidebar1 ? TGL_ON : TGL_OFF) + "Sidebar Divider",
-                textClr, rowHover, () -> {
-                    showDivSidebar1 = !showDivSidebar1;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivMedia1 ? TGL_ON : TGL_OFF) + "Media Divider 1",
-                textClr, rowHover, () -> {
-                    showDivMedia1 = !showDivMedia1;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivMedia2 ? TGL_ON : TGL_OFF) + "Media Divider 2",
-                textClr, rowHover, () -> {
-                    showDivMedia2 = !showDivMedia2;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivMediaTop ? TGL_ON : TGL_OFF) + "Media Top Divider",
-                textClr, rowHover, () -> {
-                    showDivMediaTop = !showDivMediaTop;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivMediaBot ? TGL_ON : TGL_OFF) + "Media Bottom Divider",
-                textClr, rowHover, () -> {
-                    showDivMediaBot = !showDivMediaBot;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivFinal ? TGL_ON : TGL_OFF) + "Footer Divider",
-                textClr, rowHover, () -> {
-                    showDivFinal = !showDivFinal;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  " + (showDivBottom ? TGL_ON : TGL_OFF) + "Bottom Divider",
-                textClr, rowHover, () -> {
-                    showDivBottom = !showDivBottom;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
+    private void addLineRow(LinearLayout content, String name, boolean on, int textClr, int rowHover, Runnable turn) {
+        addPanelRow(content, "     " + (on ? TGL_ON : TGL_OFF) + name, textClr, rowHover, () -> {
+            turn.run();
+            linesChanged();
+        });
+    }
 
-        addPanelRow(content, "  \u00b7  Hide All Dividers",
-                textClr, rowHover, () -> {
-                    showDivTopBar = showDivMain = showDivVert = showDivSidebar1 = false;
-                    showDivMedia1 = showDivMedia2 = showDivMediaTop = showDivMediaBot = false;
-                    showDivFinal = showDivBottom = false;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addPanelRow(content, "  \u00b7  Show All Dividers",
-                textClr, rowHover, () -> {
-                    showDivTopBar = showDivMain = showDivVert = showDivSidebar1 = true;
-                    showDivMedia1 = showDivMedia2 = showDivMediaTop = showDivMediaBot = true;
-                    showDivFinal = showDivBottom = true;
-                    saveSettings();
-                    applySidebarStyling(clrPrimary);
-                    rebuildCustomPanel();
-                });
-        addColorLink(content, "Divider colour", COLOR_TARGET_DIVIDER, textClr, rowHover);
+    private void linesChanged() {
+        saveSettings();
+        applySidebarStyling(clrPrimary);
+        applyHomeSidebarWeights();
+        rebuildCustomPanel();
     }
 
     /** Command buttons: their look, then which ones are there. */
@@ -24997,6 +25000,335 @@ public class MainActivity extends AppCompatActivity {
 
     }
 
+    // ── Terminal or Modern (1.48.0) ─────────────────────────────────────────
+
+    /** Before anything else is stored: who is new here is asked, the others keep what they have. */
+    private void settleHomeMode() {
+        if (prefs.contains(HomeMode.PREF))
+            return;
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!prefs.getBoolean(DEFAULT_PRESET_APPLIED_PREF, false)) {
+            edit.putInt(HomeMode.PREF, HomeMode.TERMINAL).putBoolean(HomeMode.ASK, true).apply();
+            return;
+        }
+        boolean widgets = false;
+        for (String key : WIDGET_KEYS)
+            widgets |= prefs.getBoolean("widget_enabled_" + key, false);
+        edit.putInt(HomeMode.PREF, widgets && !prefs.getBoolean(elementVisibilityPrefKey(ELEMENT_TERMINAL), true)
+                ? HomeMode.MODERN : HomeMode.TERMINAL);
+        // Lines: whoever had chosen some keeps that choice.
+        int on = 0;
+        String[] lines = { "top", "main", "vert", "sb1", "md1", "md2", "mdt", "mdb", "final", "bottom" };
+        for (String l : lines)
+            on += prefs.getBoolean("show_div_" + l, true) ? 1 : 0;
+        edit.putInt("lines_mode", on == lines.length ? LINES_AUTO : on == 0 ? LINES_NONE : LINES_CHOSEN).apply();
+    }
+
+    private int homeMode() {
+        return prefs.getInt(HomeMode.PREF, HomeMode.TERMINAL) == HomeMode.MODERN ? HomeMode.MODERN : HomeMode.TERMINAL;
+    }
+
+    /** The font goes with the mode, unless the theme brings its own. */
+    private boolean modeHasFont() {
+        return LcdSkin.active == LcdSkin.NONE;
+    }
+
+    /**
+     * Goes to one of the two homes. What is there now is kept, and comes back
+     * with the mode it belongs to.
+     *
+     * @param again true to begin again from how the mode is at first
+     */
+    private void applyHomeMode(int mode, boolean again) {
+        if (layoutEditorActive)
+            stopLayoutEditor();
+        saveSettings();
+        int now = homeMode();
+        if (mode == now && !again)
+            return;
+        String here = HomeMode.pack(prefs, modeHasFont());
+        SharedPreferences.Editor edit = prefs.edit();
+        if (again)
+            edit.putString(HomeMode.BEFORE + mode, here);
+        else
+            edit.putString(HomeMode.KEPT + now, here);
+        if (again || !HomeMode.unpack(prefs, edit, prefs.getString(HomeMode.KEPT + mode, null), modeHasFont()))
+            startHomeMode(edit, mode);
+        edit.putInt(HomeMode.PREF, mode).apply();
+        reloadHome();
+    }
+
+    /** The home as it was before "Start again"; what is there now takes its place. */
+    private void undoHomeMode() {
+        saveSettings();
+        int mode = homeMode();
+        String here = HomeMode.pack(prefs, modeHasFont());
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!HomeMode.unpack(prefs, edit, prefs.getString(HomeMode.BEFORE + mode, null), modeHasFont()))
+            return;
+        edit.putString(HomeMode.BEFORE + mode, here).apply();
+        reloadHome();
+    }
+
+    private void reloadHome() {
+        refreshThemeSurfaces();
+        reloadShape();
+        renderWidgets();
+        lastNotifList = null;
+        updateNotificationArea();
+        View root = findViewById(R.id.rootLayout);
+        if (root != null)
+            ViewCompat.requestApplyInsets(root);
+        rebuildCustomPanel();
+    }
+
+    /** A mode as it is at first. */
+    private void startHomeMode(SharedPreferences.Editor edit, int mode) {
+        HomeMode.clear(prefs, edit);
+        boolean modern = mode == HomeMode.MODERN;
+        // The side screens chosen before stay, whatever the home looks like.
+        int left = sideKinds[0], right = sideKinds[1];
+        if (modern && left == SideScreens.OFF && right == SideScreens.OFF) {
+            left = SideScreens.NOTIFICATIONS;
+            right = SideScreens.CALENDAR;
+        }
+        edit.putInt("side_screen_left", left).putInt("side_screen_right", right);
+        edit.putBoolean("swipe_up_apps_enabled", modern || swipeUpAppsEnabled);
+        edit.putInt("lines_mode", LINES_AUTO).putBoolean("lines_faded", linesFaded);
+        edit.putInt("widget_icon_max", widgetIconMax);
+        if (modeHasFont())
+            edit.putString("launcher_font", modern && "monospace".equals(launcherFontPreset) ? "sans-serif"
+                    : !modern && "sans-serif".equals(launcherFontPreset) ? "monospace" : launcherFontPreset);
+        for (int i = 0; i < ELEMENT_COUNT; i++)
+            edit.putBoolean(elementVisibilityPrefKey(i), !modern);
+        edit.putBoolean("widget_hide_header", modern);
+        if (!modern)
+            return;
+        if (!prefs.contains(KEY_WEATHER_WIDGET_PLACE))
+            edit.putInt(KEY_WEATHER_WIDGET_PLACE, 1);
+        if (widgetFavouriteApps.isEmpty())
+            edit.putString("widget_favorite_apps", String.join("\n", usualApps()));
+        // Worked out for the phone held upright; on its side the grid follows from it.
+        View root = findViewById(R.id.rootLayout);
+        float dp = getResources().getDisplayMetrics().density;
+        int w = root == null ? 0 : root.getWidth(), h = root == null ? 0 : root.getHeight();
+        if (w <= 0 || h <= 0) {
+            w = getResources().getDisplayMetrics().widthPixels;
+            h = getResources().getDisplayMetrics().heightPixels;
+        }
+        boolean turned = !shapePrefix.isEmpty() && w > h;
+        float wide = (turned ? h : w) / dp, tall = (turned ? w : h) / dp, top = 24f, bottom = 24f;
+        androidx.core.view.WindowInsetsCompat in = root == null ? null : ViewCompat.getRootWindowInsets(root);
+        if (in != null) {
+            androidx.core.graphics.Insets bars = in.getInsets(WindowInsetsCompat.Type.systemBars());
+            top = bars.top / dp;
+            bottom = bars.bottom / dp;
+        }
+        float[][] at = HomeMode.modern(wide, tall, top, bottom);
+        int[] kinds = { WIDGET_CLOCK, WIDGET_WEATHER, WIDGET_CALENDAR, WIDGET_MUSIC, WIDGET_FAV_APPS };
+        for (int i = 0; i < kinds.length; i++) {
+            String key = WIDGET_KEYS[kinds[i]];
+            edit.putBoolean("widget_enabled_" + key, true).putFloat("widget_x_" + key, at[i][0] / wide)
+                    .putFloat("widget_y_" + key, at[i][1] / tall).putFloat("widget_w_" + key, at[i][2] / wide)
+                    .putFloat("widget_h_" + key, at[i][3] / tall);
+        }
+    }
+
+    /** Phone, messages, browser, camera and photos of this phone, for a first row of favourites. */
+    private List<String> usualApps() {
+        List<String> found = new ArrayList<>();
+        String sms = null;
+        try {
+            sms = android.provider.Telephony.Sms.getDefaultSmsPackage(this);
+        } catch (Exception ignored) {
+        }
+        Intent[] asks = { new Intent(Intent.ACTION_DIAL), null,
+                new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE),
+                new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY),
+                new Intent(Settings.ACTION_SETTINGS) };
+        PackageManager pm = getPackageManager();
+        for (Intent ask : asks) {
+            String pkg = sms;
+            if (ask != null) {
+                android.content.pm.ResolveInfo r = pm.resolveActivity(ask, PackageManager.MATCH_DEFAULT_ONLY);
+                pkg = r == null || r.activityInfo == null ? null : r.activityInfo.packageName;
+                if (pkg == null || "android".equals(pkg) || pm.getLaunchIntentForPackage(pkg) == null) {
+                    // None is the preferred one: the first that can be opened.
+                    pkg = null;
+                    for (android.content.pm.ResolveInfo one : pm.queryIntentActivities(ask, 0))
+                        if (one.activityInfo != null && pm.getLaunchIntentForPackage(one.activityInfo.packageName) != null) {
+                            pkg = one.activityInfo.packageName;
+                            break;
+                        }
+                }
+            }
+            if (pkg != null && !pkg.equals(getPackageName()) && !found.contains(pkg) && found.size() < 5)
+                found.add(pkg);
+        }
+        return found;
+    }
+
+    private static final String[] HOME_MODE_WORDS = {
+            "Command line, notifications and a sidebar of commands",
+            "Widgets and favourite apps, more screens left and right" };
+
+    /** The two homes side by side, to touch. */
+    private LinearLayout homeModeCards(int chosen, int ground, int text, int sub, int previewHeight, boolean large,
+            java.util.function.IntConsumer pick) {
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < 2; i++) {
+            final int mode = i == 0 ? HomeMode.MODERN : HomeMode.TERMINAL;
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dpToPx(8), dpToPx(10), dpToPx(8), dpToPx(10));
+            card.setBackground(customRipple(text, 16, 0));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.addView(new HomeModeView(this, mode, ground, text, getEffectiveAccentColor(), mode == chosen),
+                    new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                            previewHeight > 0 ? previewHeight : 0, previewHeight > 0 ? 0f : 1f));
+            TextView name = new TextView(this);
+            name.setText(HomeMode.NAMES[mode]);
+            name.setTextColor(text);
+            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, large ? 17f : 14f);
+            name.setTypeface(getLauncherTypeface(), Typeface.BOLD);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, dpToPx(10), 0, dpToPx(3));
+            card.addView(name);
+            TextView what = new TextView(this);
+            what.setText(HOME_MODE_WORDS[mode]);
+            what.setTextColor(sub);
+            what.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, large ? 12.5f : 11f);
+            what.setTypeface(getLauncherTypeface());
+            what.setGravity(Gravity.CENTER);
+            what.setMinLines(previewHeight > 0 ? 3 : 1);
+            card.addView(what);
+            card.setContentDescription(HomeMode.NAMES[mode] + ". " + HOME_MODE_WORDS[mode]);
+            card.setSelected(mode == chosen);
+            card.setOnClickListener(v -> pick.accept(mode));
+            row.addView(card, new LinearLayout.LayoutParams(0, previewHeight > 0
+                    ? LinearLayout.LayoutParams.WRAP_CONTENT : LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        }
+        return row;
+    }
+
+    private void addHomeModeSection(LinearLayout content, int textClr, int rowHover, int divColor, int headerColor) {
+        addPanelSection(content, "HOME MODE", headerColor, divColor);
+        final int now = homeMode();
+        LinearLayout cards = homeModeCards(now, floatWinCustomBgColor, textClr, getEffectiveSubtextColor(), dpToPx(190), false,
+                mode -> applyHomeMode(mode, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dpToPx(10), dpToPx(4), dpToPx(10), dpToPx(4));
+        content.addView(cards, lp);
+        addPanelHint(content, "A place to start from: below and in Widgets every part can be switched on or off in"
+                + " both, and mixed. Each mode remembers its own home, so changing mode loses nothing."
+                + " Hold an empty spot of the home to come back here.");
+        addPanelRow(content, "  \u21ba  Start " + HomeMode.NAMES[now] + " again from the beginning", textClr, rowHover,
+                () -> applyHomeMode(now, true));
+        if (prefs.contains(HomeMode.BEFORE + now))
+            addPanelRow(content, "  \u21b6  Bring back the " + HomeMode.NAMES[now] + " home I had before", textClr,
+                    rowHover, this::undoHomeMode);
+    }
+
+    private FrameLayout homeModeChooser = null;
+
+    /** The first thing a new user sees. */
+    private void showHomeModeChooser() {
+        ViewGroup over = findViewById(android.R.id.content);
+        if (over == null || homeModeChooser != null)
+            return;
+        homeModeChooser = new FrameLayout(this) {
+            @Override
+            protected void onConfigurationChanged(android.content.res.Configuration c) {
+                super.onConfigurationChanged(c);
+                fillHomeModeChooser();
+            }
+        };
+        homeModeChooser.setClickable(true); // nothing behind it is touched
+        homeModeChooser.setBackgroundColor(floatWinCustomBgColor | 0xFF000000);
+        homeModeChooser.setElevation(dpToPx(40));
+        ViewCompat.setOnApplyWindowInsetsListener(homeModeChooser, (v, in) -> {
+            androidx.core.graphics.Insets b = in.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(b.left, b.top, b.right, b.bottom);
+            return in;
+        });
+        over.addView(homeModeChooser, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        fillHomeModeChooser();
+        ViewCompat.requestApplyInsets(homeModeChooser);
+    }
+
+    private void fillHomeModeChooser() {
+        if (homeModeChooser == null)
+            return;
+        homeModeChooser.removeAllViews();
+        int text = getEffectiveFloatingTextColor(), sub = getEffectiveSubtextColor();
+        android.content.res.Configuration c = getResources().getConfiguration();
+        boolean low = c.screenHeightDp < 520;
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dpToPx(14), dpToPx(low ? 8 : 36), dpToPx(14), dpToPx(low ? 6 : 24));
+        TextView title = new TextView(this);
+        title.setText("Choose your home");
+        title.setTextColor(text);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, low ? 18f : 25f);
+        title.setTypeface(getLauncherTypeface(), Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        page.addView(title);
+        TextView under = new TextView(this);
+        under.setText("Touch one to start. Every part can be switched on or off later, in both.");
+        under.setTextColor(sub);
+        under.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+        under.setTypeface(getLauncherTypeface());
+        under.setGravity(Gravity.CENTER);
+        under.setPadding(dpToPx(20), dpToPx(8), dpToPx(20), dpToPx(low ? 2 : 18));
+        page.addView(under);
+        // On a phone held upright the pictures have their full size, with the words right under them.
+        int across = (Math.min(dpToPx(640), getResources().getDisplayMetrics().widthPixels) - dpToPx(28)) / 2 - dpToPx(16);
+        int high = low ? 0 : Math.min(2 * across, dpToPx(Math.round(c.screenHeightDp * 0.56f)));
+        LinearLayout cards = homeModeCards(HomeMode.MODERN, floatWinCustomBgColor, text, sub, high, true, this::chooseHomeMode);
+        cards.setGravity(Gravity.CENTER_VERTICAL);
+        page.addView(cards, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView foot = new TextView(this);
+        foot.setText("Tap an empty spot of the home to type a command, hold it to change this.");
+        foot.setTextColor(sub);
+        foot.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+        foot.setTypeface(getLauncherTypeface());
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(dpToPx(12), dpToPx(low ? 2 : 14), dpToPx(12), 0);
+        page.addView(foot);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                Math.min(dpToPx(640), getResources().getDisplayMetrics().widthPixels),
+                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+        homeModeChooser.addView(page, lp);
+    }
+
+    private void chooseHomeMode(int mode) {
+        final FrameLayout page = homeModeChooser;
+        if (page == null)
+            return;
+        homeModeChooser = null;
+        prefs.edit().remove(HomeMode.ASK).apply();
+        SharedPreferences.Editor edit = prefs.edit();
+        startHomeMode(edit, mode);
+        edit.putInt(HomeMode.PREF, mode).apply();
+        reloadHome();
+        // The new home has its places by now.
+        page.animate().alpha(0f).setStartDelay(250).setDuration(260).withEndAction(() -> {
+            if (page.getParent() instanceof ViewGroup)
+                ((ViewGroup) page.getParent()).removeView(page);
+        }).start();
+        mainHandler.postDelayed(this::checkAndRequestPermissions, 2500);
+        mainHandler.postDelayed(() -> {
+            if (isResumed)
+                maybePromptFloatingOverlayService(); // otherwise on the way back
+        }, 4000);
+    }
+
     private void addLayoutResetSection(LinearLayout content, int textClr,
             int rowHover, int divColor, int headerColor) {
         addPanelSection(content, "RESET", headerColor, divColor);
@@ -27808,6 +28140,7 @@ public class MainActivity extends AppCompatActivity {
         }
         widgetHideHeader = source.getBoolean("widget_hide_header", false);
         widgetHideAppNames = source.getBoolean("widget_hide_app_names", false);
+        widgetIconMax = Math.max(0, source.getInt("widget_icon_max", 0));
         widgetPhotoUri = source.getString("widget_photo_uri", "");
         widgetPhotoZoom = Math.max(1f, Math.min(6f, source.getFloat("widget_photo_zoom", 1f)));
         widgetPhotoFocusX = clampFraction(source.getFloat("widget_photo_fx", 0.5f), 0f, 1f);
@@ -27844,6 +28177,7 @@ public class MainActivity extends AppCompatActivity {
         }
         edit.putBoolean("widget_hide_header", widgetHideHeader);
         edit.putBoolean("widget_hide_app_names", widgetHideAppNames);
+        edit.putInt("widget_icon_max", widgetIconMax);
         edit.putString("widget_photo_uri", widgetPhotoUri != null ? widgetPhotoUri : "");
         edit.putFloat("widget_photo_zoom", widgetPhotoZoom);
         edit.putFloat("widget_photo_fx", widgetPhotoFocusX);
@@ -27964,14 +28298,19 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public boolean onPreDraw() {
+                // The window still has the size it had before it was turned.
+                boolean turning = root.getWidth() > root.getHeight() != seenWide > seenTall
+                        && Math.abs(seenWide - seenTall) > Math.min(seenWide, seenTall) * 0.15f;
                 boolean ready = leftSidebar != null && leftSidebar.getWidth() > 0 && leftSidebar.getHeight() > 0
                         && widgetLayer != null && widgetLayer.getWidth() > 0 && !homeSqueezed()
-                        && root.getWidth() > root.getHeight() == seenWide > seenTall;
+                        && !turning;
                 // Once more after the first: the bar has its buttons then.
                 if ((!ready || tries == 0) && ++tries < 15) {
                     root.postInvalidateOnAnimation();
                     return false;
                 }
+                if (turning)
+                    return true; // behind another app this can take long: no place is worked out from it
                 root.getViewTreeObserver().removeOnPreDrawListener(this);
                 shapeHook = null;
                 if (leftSidebar != null && leftSidebar.getWidth() > 0 && widgetLayer != null && widgetLayer.getWidth() > 0)
@@ -28062,12 +28401,18 @@ public class MainActivity extends AppCompatActivity {
             }
             sanitizeManualLayout();
         }
-        // The parts stay the same, of another size.
-        columnRefW = cw;
-        columnRefH = ch;
-        widgetRefW = lw;
-        widgetRefH = lh;
-        refDensity = getResources().getDisplayMetrics().density;
+        // A layout made by hand keeps the measures it was made on. Read on the
+        // size of the moment (the typing bar hidden since, a player in the bar)
+        // every block came back from a rotation larger and lower than before.
+        float density = getResources().getDisplayMetrics().density;
+        if (!shapeOwn || columnRefW <= 0f || columnRefH <= 0f || widgetRefW <= 0f || widgetRefH <= 0f
+                || Math.abs(refDensity - density) > 0.01f) {
+            columnRefW = cw;
+            columnRefH = ch;
+            widgetRefW = lw;
+            widgetRefH = lh;
+            refDensity = density;
+        }
         shapePending = false;
         applyHomeSidebarWeights();
         applyWidgetRects();
@@ -28081,7 +28426,9 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable shapeAgain = () -> {
         if (shapeOwn || shapePending || homeSqueezed() || isBrowserActive || leftSidebar == null || !isResumed)
             return;
-        if (Math.abs(leftSidebar.getWidth() - columnRefW) > columnRefW * 0.02f)
+        int[] safe = getLeftColumnSafeBounds(leftSidebar.getWidth(), leftSidebar.getHeight());
+        if (Math.abs(leftSidebar.getWidth() - columnRefW) > columnRefW * 0.02f
+                || Math.abs(safe[1] - safe[0] - columnRefH) > columnRefH * 0.02f)
             reloadShape();
     };
 
@@ -28601,8 +28948,11 @@ public class MainActivity extends AppCompatActivity {
         if (showTerminal)
             applyLeftPanelRect(terminalSection, r[4], r[5], r[6], r[7], cw, ch, safeTop, safeBottom);
 
-        applyLeftColumnDivider(showNotifications && showTerminal && showDivMain,
+        applyLeftColumnDivider(showNotifications && showTerminal && mainLineWanted(),
                 showNotifications, showTerminal);
+        // A panel moved away from the bar, or back to it.
+        if (linesMode == LINES_AUTO && !LcdSkin.modern())
+            line(R.id.vertDivider, isElementVisible(ELEMENT_SIDEBAR) && panelMeetsBar(), layoutSidebarHorizontal);
 
         // A visible panel must never be touch-transparent. The proxy/overlay
         // path is separate; this only keeps the home sections interactive.
@@ -28757,6 +29107,7 @@ public class MainActivity extends AppCompatActivity {
                 && (Math.abs(a.bottom - b.top) <= tol || Math.abs(b.bottom - a.top) <= tol);
         boolean horizontalStack = overlapBottom > overlapTop
                 && (Math.abs(a.right - b.left) <= tol || Math.abs(b.right - a.left) <= tol);
+        // Side by side, or one above the other.
         FrameLayout.LayoutParams lp;
         if (verticalStack) {
             int y = Math.abs(a.bottom - b.top) <= tol ? a.bottom : a.top;
@@ -28776,7 +29127,7 @@ public class MainActivity extends AppCompatActivity {
         }
         divider.setLayoutParams(lp);
         divider.setVisibility(View.VISIBLE);
-        divider.setBackgroundColor(getEffectiveDividerColor());
+        paintLine(divider, verticalStack);
         // The divider sits exactly on the shared edge, so it must draw above
         // both panels (the terminal is added after it in XML and would
         // otherwise cover the 1dp line). Never reorder on every pass.
@@ -38358,9 +38709,14 @@ public class MainActivity extends AppCompatActivity {
             settleLayoutRefsSoon();
         // Under the keyboard nothing shrinks: it is covered, like any page.
         float rw = squeezed ? widgetSpanW() : far ? lw : widgetRefW, rh = squeezed ? widgetSpanH() : far ? lh : widgetRefH;
-        for (Map.Entry<Integer, View> entry : widgetCards.entrySet()) {
-            int type = entry.getKey();
-            View card = entry.getValue();
+        // Those without a place come last: it depends on where the others are now.
+        ArrayList<Integer> order = new ArrayList<>();
+        for (int pass = 0; pass < 2; pass++)
+            for (int type : widgetCards.keySet())
+                if ((widgetX[type] < 0f || widgetY[type] < 0f) == (pass == 1))
+                    order.add(type);
+        for (int type : order) {
+            View card = widgetCards.get(type);
             if (card == null)
                 continue;
             if (widgetOut[type]) {
@@ -40541,7 +40897,7 @@ public class MainActivity extends AppCompatActivity {
         scroll.setVerticalScrollBarEnabled(false);
         boolean painted = LcdSkin.painted(LcdSkin.active);
         // Adapts itself to the card: see IconGrid.
-        IconGrid grid = new IconGrid(this, painted ? 60 : 56);
+        IconGrid grid = new IconGrid(this, widgetIconMax, this::sharpenFavouriteIcons);
         grid.setTag("fav_apps_list");
         if (!painted)
             grid.setPadding(dpToPx(4), dpToPx(4), dpToPx(4), dpToPx(4));
@@ -40601,6 +40957,7 @@ public class MainActivity extends AppCompatActivity {
             if (drawable != null)
                 icon.setImageDrawable(drawable);
             item.addView(icon, new LinearLayout.LayoutParams(dpToPx(34), dpToPx(34)));
+            item.setTag(pkg);
             item.setContentDescription(getWidgetAppLabel(pkg));
             if (names) {
                 TextView name = widgetText("fav_name", getWidgetAppLabel(pkg), 9f, textColor, false);
@@ -40613,6 +40970,51 @@ public class MainActivity extends AppCompatActivity {
             }
             item.setOnClickListener(v -> launchWidgetApp(pkg));
             list.addView(item);
+        }
+    }
+
+    /**
+     * Icons are kept small for the lists. Where the widget shows them larger
+     * they are drawn again at that size, off the UI thread.
+     */
+    private void sharpenFavouriteIcons(int px) {
+        if (px <= dpToPx(APP_ICON_CACHE_DP) * 1.15f || LcdSkin.active != LcdSkin.NONE && LcdSkin.pictures)
+            return;
+        // A few sizes, not one for each step of a resize.
+        final int size = dpToPx(px <= dpToPx(72) ? 72 : px <= dpToPx(108) ? 108 : 168);
+        View card = widgetCards.get(WIDGET_FAV_APPS);
+        View grid = card == null ? null : card.findViewWithTag("fav_apps_list");
+        if (!(grid instanceof IconGrid))
+            return;
+        for (int i = 0; i < ((IconGrid) grid).getChildCount(); i++) {
+            View item = ((IconGrid) grid).getChildAt(i);
+            final ImageView icon = (ImageView) ((ViewGroup) item).getChildAt(0);
+            final String pkg = (String) item.getTag();
+            final String key = pkg + "@" + size;
+            if (key.equals(icon.getTag()))
+                continue;
+            icon.setTag(key);
+            Drawable ready = widgetAppIconCache.get(key);
+            if (ready != null) {
+                icon.setImageDrawable(ready);
+                continue;
+            }
+            final int style = appIconKey();
+            runOnWorker(() -> {
+                Drawable large;
+                try {
+                    large = scaleAppIcon(getPackageManager().getApplicationIcon(pkg), pkg, size);
+                } catch (Exception e) {
+                    return;
+                }
+                mainHandler.post(() -> {
+                    if (large == null || style != appIconKey())
+                        return;
+                    widgetAppIconCache.put(key, large);
+                    if (key.equals(icon.getTag()))
+                        icon.setImageDrawable(large);
+                });
+            });
         }
     }
 
@@ -41742,6 +42144,16 @@ public class MainActivity extends AppCompatActivity {
                         refreshFavouriteAppsWidget();
                         rebuildCustomPanel();
                     });
+        addPanelSliderRow(content, "Largest app icon", ICON_MAX_LEAST, ICON_MAX_FREE,
+                widgetIconMax <= 0 ? ICON_MAX_FREE : widgetIconMax,
+                v -> v >= ICON_MAX_FREE ? "no limit" : v + "dp", v -> {
+                    widgetIconMax = v >= ICON_MAX_FREE ? 0 : v;
+                    View card = widgetCards.get(WIDGET_FAV_APPS);
+                    View grid = card == null ? null : card.findViewWithTag("fav_apps_list");
+                    if (grid instanceof IconGrid)
+                        ((IconGrid) grid).setMax(widgetIconMax);
+                }, this::saveSettings);
+        addPanelHint(content, "The icons of Favourite apps grow and shrink with their widget, up to this size.");
         addPanelRow(content, "  \u21BA  Reset stopwatch", textClr, rowHover,
                 this::resetWidgetStopwatch);
 

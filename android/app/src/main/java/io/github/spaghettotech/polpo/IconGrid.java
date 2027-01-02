@@ -1,9 +1,11 @@
 package io.github.spaghettotech.polpo;
 
 import android.content.Context;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /**
  * App icons that fill the space they are given: the number of columns and the
@@ -15,13 +17,30 @@ import android.widget.LinearLayout;
  */
 final class IconGrid extends ViewGroup {
     private final float dp;
-    private final int max;
+    private final java.util.function.IntConsumer sized;
+    private int max, told;
     private int columns = 1, cellW, cellH;
 
-    IconGrid(Context context, int maxIconDp) {
+    /**
+     * @param maxIconDp the largest icon wanted, 0 for as large as the box allows
+     * @param sized     told the size of the icons in pixels when it has changed
+     */
+    IconGrid(Context context, int maxIconDp, java.util.function.IntConsumer sized) {
         super(context);
         dp = getResources().getDisplayMetrics().density;
-        max = Math.round(maxIconDp * dp);
+        this.sized = sized;
+        setMax(maxIconDp);
+    }
+
+    void setMax(int dps) {
+        max = dps <= 0 ? Integer.MAX_VALUE : Math.round(dps * dp);
+        requestLayout();
+    }
+
+    @Override
+    public void onViewAdded(View child) {
+        super.onViewAdded(child);
+        told = 0; // it comes with a small picture
     }
 
     @Override
@@ -46,6 +65,22 @@ final class IconGrid extends ViewGroup {
             }
         }
         int gap = Math.round(8 * dp), best = fit(n, w, h, label, gap);
+        if (label > 0) {
+            // Names keep in proportion with large icons.
+            float sp = Math.max(9f, Math.min(13f, best / dp / 6f));
+            label = 0;
+            for (int i = 0; i < n; i++) {
+                View name = ((LinearLayout) getChildAt(i)).getChildAt(1);
+                if (!(name instanceof TextView))
+                    continue;
+                if (Math.abs(((TextView) name).getTextSize() - TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp,
+                        getResources().getDisplayMetrics())) > 0.5f)
+                    ((TextView) name).setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                name.measure(any, any);
+                label = Math.max(label, name.getMeasuredHeight());
+            }
+            best = fit(n, w, h, label, gap);
+        }
         if (label > 0 && best < Math.round(26 * dp) && fit(n, w, h, 0, gap) >= Math.round(18 * dp)) {
             // No room for names in so low a box: the icons alone fit it.
             label = 0;
@@ -71,7 +106,9 @@ final class IconGrid extends ViewGroup {
             int rows = (n + c - 1) / c;
             float cw = w / (float) c, ch = h / (float) rows;
             // A name needs some width to say anything.
-            int size = Math.min(max, Math.round(Math.min(label > 0 ? Math.min(cw - gap, cw * 0.8f) : cw - gap, ch - label - gap / 3f)));
+            // Large icons keep a larger distance.
+            int size = Math.min(max, Math.round(Math.min(Math.min(cw - gap, cw * (label > 0 ? 0.8f : 0.86f)),
+                    Math.min(ch - label - gap / 3f, (ch - label) * 0.92f))));
             float square = Math.abs(cw - ch) + (c * rows - n) * dp;
             if (size > best || size == best && square < shape) {
                 best = size;
@@ -95,6 +132,11 @@ final class IconGrid extends ViewGroup {
             }
             item.measure(MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY));
+        }
+        if (best != told) {
+            told = best;
+            if (sized != null)
+                post(() -> sized.accept(told));
         }
         setMeasuredDimension(width, Math.max(seen, rows * cellH + getPaddingTop() + getPaddingBottom()));
     }
